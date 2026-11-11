@@ -6,7 +6,9 @@
   "permissions": [
     "storage",
     "activeTab",
-    "scripting"
+    "scripting",
+    "cookies",
+    "alarms"
   ],
   "host_permissions": [
     "https://x.com/*"
@@ -27,6 +29,25 @@
     "service_worker": "fundo.js"
   },
   "content_scripts": [
+    {
+      "matches": [
+        "https://x.com/*"
+      ],
+      "js": [
+        "x-captura.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://x.com/*"
+      ],
+      "js": [
+        "x-ponte.js"
+      ],
+      "run_at": "document_start"
+    },
     {
       "matches": [
         "https://x.com/*"

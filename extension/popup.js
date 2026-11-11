@@ -32,7 +32,7 @@ let sugerida; // prévia devolvida pela galeria
 // Ao abrir: lê a página e pede a categoria sugerida. Nada é salvo antes do clique em "Salvar".
 async function prever() {
   const aba = await abaAtual();
-  if (!/^https?:/.test(aba?.url || '')) return estado('Esta página não tem um endereço que possa ser salvo.', true);
+  if (!/^https?:/.test(aba?.url || '')) { el('salvar').hidden = true; return; }
   estado('Lendo a página e escolhendo a categoria…');
   item = { url: aba.url, titulo: aba.title || '' };
   try {
@@ -78,6 +78,50 @@ el('importar').addEventListener('click', async () => {
   }
 });
 
+let atualizandoImportacao = false;
+let erroImportacao = '';
+async function atualizarImportacao() {
+  if (atualizandoImportacao) return;
+  atualizandoImportacao = true;
+  try {
+    const r = await chrome.runtime.sendMessage({ tipo: 'x-importacao-status' });
+    if (!r || r.erro) throw new Error(r?.erro || 'Não foi possível consultar a importação. Abra a extensão novamente.');
+    const mensagens = {
+      novo: r.sessao
+        ? 'Pronta para importar. Depois de iniciar, você pode trocar ou fechar a aba do X; mantenha o Brave aberto.'
+        : 'Abra os itens salvos no X e recarregue a página uma vez para conectar sua sessão. Depois inicie aqui.',
+      rodando: 'Importando em segundo plano. Você pode fechar a aba do X; mantenha o Brave aberto.',
+      pausado: r.mensagem || 'Importação pausada. Seu progresso está salvo.',
+      concluido: 'O X confirmou o fim da lista. Os posts foram enviados; a classificação continua no Acervo.',
+    };
+    const mensagem = erroImportacao || mensagens[r.status] || 'Abra a extensão novamente para conferir a importação.';
+    if (el('x-estado').textContent !== mensagem) el('x-estado').textContent = mensagem;
+    el('x-contagem').hidden = r.status === 'novo';
+    el('x-contagem').textContent = `${r.lidos || 0} posts lidos · ${r.criado || 0} novos · ${r.existente || 0} já importados · ${r.ignorado || 0} removidos`;
+    el('x-iniciar').hidden = r.status === 'rodando';
+    el('x-iniciar').disabled = false;
+    el('x-iniciar').textContent = r.status === 'pausado' ? 'Retomar importação' : r.status === 'concluido' ? 'Buscar novos itens salvos' : 'Importar em segundo plano';
+    el('x-pausar').hidden = r.status !== 'rodando';
+    el('x-reiniciar').disabled = r.status === 'rodando';
+  } catch (e) {
+    el('x-estado').textContent = e.message;
+  } finally { atualizandoImportacao = false; }
+}
+for (const [id, acao] of [['x-iniciar', 'iniciar'], ['x-pausar', 'pausar'], ['x-reiniciar', 'reiniciar']]) {
+  el(id).addEventListener('click', async () => {
+    el(id).disabled = true;
+    erroImportacao = '';
+    try {
+      const r = await chrome.runtime.sendMessage({ tipo: `x-importacao-${acao}` });
+      if (!r || r.erro) throw new Error(r?.erro || 'A extensão não respondeu. Tente novamente.');
+      await atualizarImportacao();
+    } catch (e) { erroImportacao = e.message; el('x-estado').textContent = e.message; }
+    finally { el(id).disabled = false; }
+  });
+}
+atualizarImportacao();
+setInterval(atualizarImportacao, 2000);
+
 el('opcoes').addEventListener('click', (e) => { e.preventDefault(); chrome.runtime.openOptionsPage(); });
 el('abrir').addEventListener('click', async (e) => {
   e.preventDefault();
@@ -91,7 +135,6 @@ el('abrir').addEventListener('click', async (e) => {
   try { url = new URL(aba?.url || ''); } catch (e) { return; }
   if (url.hostname === 'x.com' && /^\/i\/(history|bookmarks)(\/|$)/.test(url.pathname)) {
     el('importar').hidden = false;
-    el('importar').className = 'principal';
     el('salvar').hidden = true;
     return;
   }

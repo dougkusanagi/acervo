@@ -1,0 +1,69 @@
+// Teste local com dados fictícios; não usa conta real nem instala dependências.
+const { chromium } = require(process.env.ACERVO_PLAYWRIGHT_MODULE || 'playwright-core');
+const { mkdtempSync, rmSync } = require('node:fs');
+const { resolve, join } = require('node:path');
+const { tmpdir } = require('node:os');
+const http = require('node:http');
+const assert = require('node:assert/strict');
+const ROOT=resolve(__dirname, '..');
+const artifacts=process.env.ACERVO_SCREENSHOTS || mkdtempSync(join(tmpdir(),'acervo-capturas-'));
+const profile=mkdtempSync(join(tmpdir(),'acervo-e2e-'));
+const graph='https://x.com/i/api/graphql/test-only/Bookmarks?variables=%7B%22count%22%3A20%7D';
+const sent=[]; const requests=[];
+function body(id,cursor){return {data:{bookmark_timeline_v2:{timeline:{instructions:[{type:'TimelineAddEntries',entries:[
+ {content:{itemContent:{tweet_results:{result:{rest_id:id,core:{user_results:{result:{legacy:{screen_name:'teste',name:'Pessoa de teste'}}}},legacy:{full_text:'Post de teste',created_at:'Wed Nov 11 10:00:00 +0000 2026'}}}}}},
+ {content:{cursorType:'Bottom',value:cursor}},
+]}]}}}};}
+const server=http.createServer((req,res)=>{let text='';req.on('data',s=>text+=s);req.on('end',()=>{
+ res.setHeader('content-type','application/json');
+ res.setHeader('Access-Control-Allow-Origin','*');res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type');res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');
+ if(req.method==='OPTIONS'){res.statusCode=204;return res.end();}
+ if(req.url==='/api/x/conhecidos')res.end(JSON.stringify({links:[]}));
+ else if(req.url==='/api/links'){const data=JSON.parse(text);sent.push(...data.itens);res.end(JSON.stringify({criado:data.itens.length,existente:0,ignorado:0,restaurado:0,invalido:0}));}
+ else {res.statusCode=404;res.end('{}');}
+});});
+(async()=>{
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const base=`http://127.0.0.1:${server.address().port}`;
+ const context=await chromium.launchPersistentContext(profile,{
+ executablePath:process.env.ACERVO_CHROMIUM,headless:true,
+ args:[`--disable-extensions-except=${ROOT}/extension`,`--load-extension=${ROOT}/extension`],
+ });
+ try{
+ await context.route('https://x.com/**',async route=>{
+  const url=new URL(route.request().url());
+  if(url.pathname.includes('/graphql/')){
+   const cursor=JSON.parse(url.searchParams.get('variables')).cursor;
+   requests.push(cursor||null);
+   return route.fulfill({json:body(cursor?'200':'100',cursor?'':'next')});
+  }
+  return route.fulfill({contentType:'text/html',body:`<!doctype html><html lang="pt-BR"><body><h1>Itens salvos — cenário de teste</h1><script>fetch(${JSON.stringify(graph)},{headers:{authorization:'Bearer teste-local','x-csrf-token':'teste-csrf'}});</script></body></html>`});
+ });
+ await context.addCookies([{name:'twid',value:'u%3D42',domain:'.x.com',path:'/',secure:true,sameSite:'None'},{name:'ct0',value:'teste-csrf',domain:'.x.com',path:'/',secure:true,sameSite:'None'}]);
+ const worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
+ const id=new URL(worker.url()).hostname;
+ await worker.evaluate(({base})=>chrome.storage.local.set({base,token:'token-apenas-de-teste'}),{base});
+ const x=await context.newPage();await x.goto('https://x.com/i/history');
+ const popup=await context.newPage();await popup.goto(`chrome-extension://${id}/popup.html`);
+ await popup.getByRole('button',{name:'Importar em segundo plano',exact:true}).waitFor();
+ await popup.waitForFunction(()=>document.querySelector('#x-estado').textContent.includes('Pronta'));
+ await popup.getByRole('button',{name:'Importar em segundo plano',exact:true}).click();
+ await popup.getByRole('button',{name:'Pausar importação'}).waitFor();
+ // Fecha a página do X e o popup: apenas o worker continua executando.
+ await x.close();await popup.close();
+ await new Promise(resolve=>setTimeout(resolve,6500));
+ const job=await worker.evaluate(async()=> (await chrome.storage.local.get('importacaoX')).importacaoX);
+ assert.equal(job.status,'concluido');assert.equal(job.criado,2);assert.equal(sent.length,2);
+ assert.deepEqual(requests,[null,null,'next']);
+ assert.equal(sent[0].url,'https://x.com/teste/status/100');
+ assert.equal(sent[1].url,'https://x.com/teste/status/200');
+ const inspect=await context.newPage();await inspect.goto(`chrome-extension://${id}/popup.html`);
+ await inspect.waitForFunction(()=>document.querySelector('#x-estado').textContent.includes('confirmou'));
+ for(const [name,width,scheme] of [['mobile',390,'light'],['desktop',1280,'dark']]){
+  await inspect.setViewportSize({width,height:844});await inspect.emulateMedia({colorScheme:scheme});
+  await inspect.screenshot({path:`${artifacts}/depois-${name}.png`});
+  assert.equal(await inspect.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+ }
+ console.log(JSON.stringify({ok:true,posts:sent.length,paginas:job.lotes,abaXFechada:true,popupFechado:true,requests,artifacts}));
+ }finally{await context.close();server.close();rmSync(profile,{recursive:true,force:true});}
+})().catch(e=>{console.error(e);server.close();process.exitCode=1;});

@@ -1,6 +1,6 @@
 # 0001. Importar os itens salvos do X pela extensão do navegador
 
-- Status: Aceito
+- Status: Substituído por 0003
 - Data: 2026-11-11
 
 ## Contexto

@@ -5,8 +5,16 @@
 <title>Acervo</title>
 <style>
   :root { color-scheme: light dark; }
-  body { width: 300px; margin: 0; padding: 14px; font: 14px/1.45 system-ui, sans-serif; }
-  h1 { font: 600 18px ui-serif, Georgia, serif; margin: 0 0 10px; }
+  body { box-sizing: border-box; width: 328px; max-width: 100vw; margin: 0; padding: 14px; font: 14px/1.45 system-ui, sans-serif; }
+  [hidden] { display: none !important; }
+  h2 { font-size: 15px; margin: 0 0 8px; }
+  #importacao-x { margin-top: 18px; padding-top: 14px; border-top: 1px solid #8886; }
+  #x-estado { overflow-wrap: anywhere; margin: 0 0 8px; }
+  #x-contagem { font-variant-numeric: tabular-nums; margin: 8px 0; }
+  button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid #a83c18; outline-offset: 3px; }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; }
+  h1 { font: 600 20px ui-serif, Georgia, serif; margin: 0 0 10px; }
   button { display: block; width: 100%; min-height: 38px; margin-top: 8px; padding: 0 12px; border-radius: 9px; border: 1px solid #8884; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
   button.principal { background: #a83c18; border-color: #a83c18; color: #fff; }
   button[disabled] { opacity: .6; cursor: progress; }
@@ -15,7 +23,8 @@
   select { width: 100%; min-height: 36px; margin-top: 4px; font: inherit; border-radius: 9px; }
   #sugestao { margin: 4px 0 0; font-size: 12.5px; opacity: .75; }
   #estado { margin: 10px 0 0; min-height: 1.4em; overflow-wrap: anywhere; }
-  #estado.erro { color: #c0392b; }
+  #estado.erro { color: #b02a1c; }
+  @media (prefers-color-scheme: dark) { #estado.erro { color: #ff9b89; } }
   a { color: inherit; font-size: 13px; }
   p.rodape { margin: 12px 0 0; display: flex; gap: 12px; }
 </style>
@@ -29,8 +38,22 @@
   <p id="sugestao"></p>
 </div>
 <button id="salvar" class="principal" type="button" disabled>Salvar na galeria</button>
-<button id="importar" type="button" hidden>Importar itens salvos</button>
 <p id="estado" role="status" aria-live="polite"></p>
+<section id="importacao-x" aria-labelledby="x-titulo">
+<h2 id="x-titulo">Itens salvos do X</h2>
+<p id="x-estado" role="status" aria-live="polite">Consultando a importação…</p>
+<p id="x-contagem" hidden></p>
+<button id="x-iniciar" class="principal" type="button" disabled>Importar em segundo plano</button>
+<button id="x-pausar" type="button" hidden>Pausar importação</button>
+<details>
+<summary>Outras opções de importação</summary>
+<button id="x-reiniciar" type="button" disabled>Começar do início</button>
+<p>Recomeçar preserva os posts já salvos na galeria.</p>
+<button id="importar" type="button" hidden>Usar importação por rolagem nesta aba</button>
+</details>
+<p><a href="https://x.com/i/history" target="_blank" rel="noopener noreferrer">Abrir itens salvos no X</a></p>
+</section>
+
 <p class="rodape"><a href="#" id="abrir">Abrir a galeria</a><a href="#" id="opcoes">Opções</a></p>
 <script src="popup.js"></script>
 </body>
