@@ -20,8 +20,8 @@ Galeria pessoal para guardar links e posts do X, organizados por assunto por um 
 ## Limites conhecidos
 
 - O Laya escolhe entre as categorias que você define; ele não cria categorias. Num teste com 14 textos e 9 categorias, sem treino, ele acertou 7. Use "A revisar" e a correção manual. Descrições claras das categorias ajudam.
-- A importação e a captura automática leem a página do X. Elas foram testadas numa página com a mesma marcação do X, não numa conta real. Se o X mudar a página, os arquivos `extension/extrair.js` e `extension/capturar.js` precisam de ajuste.
-- O X proíbe automação nos termos de uso. A extensão rola a lista devagar e só lê; o risco de usar é seu.
+- A importação em segundo plano é experimental: usa uma requisição interna de itens salvos observada na sua sessão do X. A captura de sessão, paginação e retomada foram testadas com respostas simuladas em uma extensão carregada no Chromium, incluindo fechar a aba do X. Ainda falta validar a consulta numa conta real. O X pode mudar ou recusar essa requisição; nesse caso, a extensão pausa sem descartar o progresso. A captura automática e a alternativa por rolagem continuam dependendo da marcação da página.
+- A coleta não usa a API paga nem conta de desenvolvedor. Faz uma consulta por vez e respeita a espera informada em respostas de limite. Isso não garante ausência de restrições pelo X.
 - As imagens dos cartões são carregadas do site de origem. Se o post for apagado, a imagem some.
 - Posts privados do X colados como link ficam sem texto. Salve-os pela extensão, que lê a página aberta.
 
@@ -76,7 +76,8 @@ Não há cadastro de usuários. O token da extensão é gerado na primeira execu
 
 ```sh
 scripts/validate.sh   # formato, lint e testes; o hook pre-push roda o mesmo
-uv run pytest         # só os testes
+uv run pytest         # testes do servidor
+bun test tests/extension # testes da extensão
 ```
 
 Os testes não carregam o modelo nem acessam a rede.
@@ -97,8 +98,29 @@ Os testes não carregam o modelo nem acessam a rede.
 
 Uso privado.
 
-Se o X parar de carregar posts durante a importação, a extensão oferece **Tentar continuar**, sem voltar ao início. Uma pausa no carregamento não confirma que todos os itens foram importados. Mantenha a aba aberta; ela pode ficar em segundo plano.
+## Importar itens salvos do X em segundo plano
 
-Ao reencontrar lotes inteiros de posts já importados ou removidos, a extensão reduz a espera entre as rolagens. Ela mantém a sobreposição da leitura e volta ao ritmo normal quando encontra posts novos ou aguarda o X carregar.
+1. Recarregue a extensão em `brave://extensions` ou `chrome://extensions`. Esta versão pede também permissões de cookies e alarmes, restritas ao X para a sessão e à execução local para a retomada.
+2. Abra `https://x.com/i/history`, selecione **Itens salvos** e recarregue essa página uma vez. A extensão observa uma requisição bem-sucedida feita pelo próprio X, tanto por fetch quanto por XMLHttpRequest.
+3. No popup do Acervo, clique em **Importar em segundo plano**. A importação continua com o popup e a aba do X fechados; o navegador, o computador e o servidor Acervo precisam continuar funcionando.
+4. Consulte o progresso ou use **Pausar importação** no popup, a partir de qualquer aba. **Retomar importação** continua do lote ainda não confirmado.
 
-Antes de importar, a extensão consulta os endereços do X já conhecidos pelo Acervo e dispensa extrair e reenviar esses posts. Itens removidos continuam ignorados. Se a consulta falhar, a verificação de duplicados continua no envio normal.
+O lote fica salvo localmente antes do envio; o cursor só avança quando o Acervo confirma o recebimento. Uma interrupção entre a confirmação e o checkpoint pode reenviar o último lote, mas o servidor elimina os duplicados. Posts conhecidos são comparados pelo ID do X, inclusive após mudança do nome do perfil; posts removidos da galeria não são restaurados. As contagens de novos e existentes refletem as confirmações recebidas e podem mudar após um reenvio.
+
+As credenciais do X ficam somente em `chrome.storage.session`, em memória, e são apagadas quando o navegador é fechado. Nunca são enviadas à galeria. Ao reabrir o navegador, abra e recarregue os itens salvos do X novamente para conectar a sessão e retomar. O progresso permanece no armazenamento local da extensão, vinculado à conta do X e à conexão com a galeria. Alterar essa conexão exige restaurá-la ou escolher **Começar do início**. Recomeçar preserva os posts já importados.
+
+Respostas de erro, sessão inválida, cursor repetido ou formato desconhecido pausam a importação. O limite de consultas mantém a espera informada pelo X, inclusive ao tentar recomeçar. Não há geração ou imitação de identificadores de transação do site; se o X exigir um identificador novo para cada chamada, a consulta pode ser recusada. A conclusão só é indicada quando a resposta traz um fim explícito.
+
+Em **Outras opções de importação**, na aba dos itens salvos, permanece a alternativa **Usar importação por rolagem nesta aba**. Ela precisa da aba aberta e visível; não execute as duas formas ao mesmo tempo. Uma pausa no carregamento oferece **Tentar continuar** e não confirma o fim da lista.
+
+### Verificação da extensão em navegador
+
+O teste `scripts/test-extension-browser.cjs` carrega a extensão real em um perfil temporário do Chromium, usa conta, cookies e posts fictícios, fecha a aba do X e o popup e confere a conclusão de duas páginas. Não acessa uma conta real nem instala dependências no projeto. Usa uma instalação externa de `playwright-core` e um Chromium com suporte a carregar extensões por linha de comando:
+
+```sh
+ACERVO_PLAYWRIGHT_MODULE=/caminho/para/playwright-core \
+ACERVO_CHROMIUM=/caminho/para/chromium \
+bun scripts/test-extension-browser.cjs
+```
+
+O teste informa o diretório temporário das capturas em viewport mobile e desktop. `ACERVO_SCREENSHOTS` permite escolher um diretório existente. O perfil temporário é removido ao encerrar o teste. A validação padrão (`scripts/validate.sh`) inclui os testes unitários da extensão com Bun, além das verificações Python.
