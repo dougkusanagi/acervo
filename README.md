@@ -5,8 +5,10 @@ Galeria pessoal para guardar links e posts do X, organizados por assunto por um 
 ## Funcionalidades
 
 - Salvar qualquer link colando o endereço na galeria. A galeria busca título, texto e imagem.
+- Ver a categoria sugerida pelo modelo antes de salvar e trocá-la, na galeria, no celular e na extensão.
 - Importar os itens salvos (bookmarks) do X com a extensão do navegador, usando a sua sessão.
-- Salvar a página aberta com um clique na extensão.
+- Salvar a página aberta pela extensão.
+- Ao salvar um post no X (botão de itens salvos), a extensão oferece guardá-lo também na galeria. Ela mostra a categoria sugerida e salva sozinha em 8 segundos se você não mexer. Dá para desligar nas opções.
 - Receber links do menu Compartilhar do celular, com a galeria instalada como app (exige https).
 - Categorizar cada link com o modelo aberto [Laya Multilingual](https://huggingface.co/convaiinnovations/laya-multilingual).
 - Criar, editar e remover categorias (até 20) e reclassificar os links.
@@ -18,7 +20,7 @@ Galeria pessoal para guardar links e posts do X, organizados por assunto por um 
 ## Limites conhecidos
 
 - O Laya escolhe entre as categorias que você define; ele não cria categorias. Num teste com 14 textos e 9 categorias, sem treino, ele acertou 7. Use "A revisar" e a correção manual. Descrições claras das categorias ajudam.
-- A importação dos itens salvos lê a página do X. Ela foi testada numa página com a mesma marcação do X, não na sua conta. Se o X mudar a página, o arquivo `extension/extrair.js` precisa de ajuste.
+- A importação e a captura automática leem a página do X. Elas foram testadas numa página com a mesma marcação do X, não numa conta real. Se o X mudar a página, os arquivos `extension/extrair.js` e `extension/capturar.js` precisam de ajuste.
 - O X proíbe automação nos termos de uso. A extensão rola a lista devagar e só lê; o risco de usar é seu.
 - As imagens dos cartões são carregadas do site de origem. Se o post for apagado, a imagem some.
 - Posts privados do X colados como link ficam sem texto. Salve-os pela extensão, que lê a página aberta.

@@ -14,8 +14,13 @@ class Laya:
 
     def __init__(self) -> None:
         self._agente = None
+        self._trava = threading.Lock()  # a fila e a prévia usam o mesmo modelo
 
     def classificar(self, texto: str, categorias: dict[str, str]) -> tuple[str, float]:
+        with self._trava:
+            return self._classificar(texto, categorias)
+
+    def _classificar(self, texto: str, categorias: dict[str, str]) -> tuple[str, float]:
         if self._agente is None:
             os.environ.setdefault("USE_TF", "0")  # evita travamento descrito no cartão do modelo
             import laya
@@ -35,6 +40,47 @@ class Laya:
 def texto_para_classificar(link) -> str:
     partes = [link["titulo"], link["texto"], f"{link['autor']} · {link['dominio']}".strip(" ·")]
     return "\n".join(p for p in partes if p)[:2000]
+
+
+def previa(item: dict, classificador, buscar=metadata.buscar) -> dict:
+    """Lê a página (se preciso) e sugere a categoria, sem salvar nada."""
+    url = db.normalizar_url(item.get("url", ""))
+    if not url:
+        return {"erro": "Isso não parece um link. Confira o endereço e tente de novo."}
+    dados = {k: str(item.get(k) or "").strip() for k in ("titulo", "texto", "autor", "imagem", "publicado_em")}
+    aviso = ""
+    if not (dados["titulo"] or dados["texto"]):
+        try:
+            lido = buscar(url)
+            dados = {k: str(lido.get(k) or "").strip() for k in dados}
+        except metadata.FalhaMetadados as e:
+            aviso = str(e)
+        except Exception:
+            log.exception("Falha ao buscar %s", url)
+            aviso = "Não foi possível ler o conteúdo desta página."
+    with db.conectar() as con:
+        existente = con.execute("SELECT 1 FROM links WHERE url = ? AND excluido_em IS NULL", (url,)).fetchone()
+        categorias = con.execute("SELECT id, nome, descricao FROM categorias ORDER BY nome").fetchall()
+    categoria_id, confianca = None, None
+    if not existente and len(categorias) >= 2 and (dados["titulo"] or dados["texto"]):
+        link = dados | {"dominio": db.dominio(url)}
+        try:
+            nome, confianca = classificador.classificar(
+                texto_para_classificar(link), {c["nome"]: c["descricao"] or c["nome"] for c in categorias}
+            )
+            categoria_id = next((c["id"] for c in categorias if c["nome"] == nome), None)
+        except Exception:
+            log.exception("Falha ao classificar na prévia")
+            aviso = aviso or "O modelo não conseguiu sugerir uma categoria agora. Escolha uma abaixo."
+    return dados | {
+        "url": url,
+        "dominio": db.dominio(url),
+        "aviso": aviso,
+        "existente": bool(existente),
+        "categoria_id": categoria_id,
+        "confianca": confianca,
+        "categorias": [{"id": c["id"], "nome": c["nome"]} for c in categorias],
+    }
 
 
 class Fundo:

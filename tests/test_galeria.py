@@ -168,6 +168,8 @@ def test_compartilhar_acha_link_no_texto_e_pede_confirmacao(cliente):
     assert 'value="https://exemplo.com/p?a=1"' in r.text and links() == []
     cliente.post("/compartilhar", data={"url": "https://exemplo.com/p?a=1"})
     assert links()[0]["origem"] == "compartilhado"
+    r = cliente.get("/compartilhar", params={"url": "exemplo.com/x", "de": "galeria"})
+    assert 'value="exemplo.com/x"' in r.text and 'name="origem" value="manual"' in r.text
 
 
 def test_texto_do_link_e_escapado(cliente, api):
@@ -319,3 +321,95 @@ def test_ler_html():
 def test_nao_busca_rede_interna(url):
     with pytest.raises(metadata.FalhaMetadados, match="rede interna"):
         metadata.buscar(url)
+
+
+# ---------- prévia antes de salvar ----------
+
+
+@pytest.fixture
+def modelo_falso(monkeypatch):
+    falso = Falso(("Design", 0.91))
+    monkeypatch.setattr(main.fundo, "classificador", falso)
+    monkeypatch.setattr(main.fundo, "buscar", lambda url: {"titulo": "Grade tipográfica", "texto": "Escalas"})
+    return falso
+
+
+def test_previa_sugere_categoria_sem_salvar(cliente, modelo_falso):
+    p = cliente.post("/previa", data={"url": "exemplo.com/a?utm_source=x"}).json()
+    design = next(c["id"] for c in p["categorias"] if c["nome"] == "Design")
+    assert (p["url"], p["titulo"], p["categoria_id"], p["confianca"]) == (
+        "https://exemplo.com/a",
+        "Grade tipográfica",
+        design,
+        0.91,
+    )
+    assert links() == []
+    assert "não parece um link" in cliente.post("/previa", data={"url": "nada"}).json()["erro"]
+
+
+def test_previa_exige_login_ou_token(anonimo):
+    assert anonimo.post("/previa", data={"url": "https://a.com"}).status_code == 401
+    assert anonimo.post("/api/previa", json={"url": "https://a.com"}).status_code == 401
+
+
+def test_salvar_com_categoria_escolhida_na_previa(cliente, modelo_falso):
+    humor = db.conectar().execute("SELECT id FROM categorias WHERE nome = 'Humor'").fetchone()["id"]
+    dados = {
+        "url": "https://exemplo.com/a",
+        "titulo": "Grade",
+        "com_previa": "1",
+        "categoria_id": str(humor),
+        "origem": "manual",
+    }
+    cliente.post("/compartilhar", data=dados)
+    salvo = links()[0]
+    assert (salvo["estado"], salvo["categoria_id"], salvo["categoria_manual"], salvo["origem"]) == (
+        "pronto",
+        humor,
+        1,
+        "manual",
+    )
+    assert "Link salvo na galeria." in cliente.get("/").text
+    assert cliente.post("/previa", data={"url": "https://exemplo.com/a"}).json()["existente"] is True
+
+
+def test_salvar_na_previa_sem_categoria_ou_com_categoria_inexistente(cliente):
+    cliente.post(
+        "/compartilhar", data={"url": "https://a.com/1", "titulo": "Um", "com_previa": "1", "categoria_id": ""}
+    )
+    cliente.post(
+        "/compartilhar", data={"url": "https://a.com/2", "titulo": "Dois", "com_previa": "1", "categoria_id": "9999"}
+    )
+    assert [(s["estado"], s["categoria_id"]) for s in links()] == [("pronto", None), ("pronto", None)]
+
+
+def test_compartilhar_sem_previa_vai_para_a_fila(cliente):
+    cliente.post("/compartilhar", data={"url": "https://a.com/1", "categoria_id": "1"})
+    assert links()[0]["estado"] == "novo" and links()[0]["categoria_id"] is None
+
+
+def test_previa_segue_quando_o_modelo_falha(cliente, monkeypatch):
+    class Quebrado:
+        def classificar(self, texto, categorias):
+            raise RuntimeError("sem GPU")
+
+    monkeypatch.setattr(main.fundo, "classificador", Quebrado())
+    p = cliente.post(
+        "/api/previa",
+        json={"url": "https://x.com/a/status/1", "texto": "oi"},
+        headers={"Authorization": f"Bearer {db.ler_config('token')}"},
+    ).json()
+    assert p["categoria_id"] is None and "Escolha uma abaixo" in p["aviso"] and "sem GPU" not in str(p)
+
+
+def test_extensao_salva_sugestao_nao_confirmada_com_confianca(anonimo, api):
+    design = db.conectar().execute("SELECT id FROM categorias WHERE nome = 'Design'").fetchone()["id"]
+    item = {"url": "https://x.com/a/status/1", "texto": "oi", "categoria_id": design, "confianca": 0.4}
+    anonimo.post("/api/links", json={"itens": [item], "origem": "extensao"}, headers=api)
+    salvo = links()[0]
+    assert (salvo["estado"], salvo["categoria_id"], salvo["categoria_manual"], salvo["confianca"]) == (
+        "pronto",
+        design,
+        0,
+        0.4,
+    )

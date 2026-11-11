@@ -2,11 +2,11 @@
 {% set secao = 'galeria' %}
 {% block conteudo %}
 <section class="barra">
-  <form class="adicionar" method="post" action="/links" data-envio>
-    <input type="hidden" name="voltar" value="{{ endereco() }}">
+  <form class="adicionar" method="get" action="/compartilhar">
+    <input type="hidden" name="de" value="galeria">
     <label class="so-leitor" for="novo-url">Link para salvar</label>
     <input id="novo-url" name="url" type="url" inputmode="url" required placeholder="Cole um link para salvar">
-    <button class="botao botao-principal" type="submit" data-rotulo-envio="Salvando…">Salvar</button>
+    <button class="botao botao-principal" type="submit">Salvar</button>
   </form>
   <form class="busca" method="get" action="/" role="search">
     {% if categoria %}<input type="hidden" name="categoria" value="{{ categoria }}">{% endif %}

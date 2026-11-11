@@ -3,13 +3,29 @@
 {% block titulo %}Salvar link · Acervo{% endblock %}
 {% block classe_main %}centro{% endblock %}
 {% block conteudo %}
-<form class="cartao-form" method="post" action="/compartilhar" data-envio>
+<form class="cartao-form" method="post" action="/compartilhar" data-envio data-previa>
   <h1>Salvar na galeria</h1>
-  {% if titulo %}<p class="apoio quebra">{{ titulo }}</p>{% endif %}
+  <input type="hidden" name="origem" value="{{ origem }}">
   <label for="url">Link</label>
   <input id="url" name="url" type="url" inputmode="url" value="{{ url }}" required placeholder="https://">
-  {% if not url %}<p class="erro-campo">O app de origem não enviou um link. Cole o endereço acima.</p>{% endif %}
-  <button class="botao botao-principal" type="submit" autofocus data-rotulo-envio="Salvando…">Salvar</button>
+  {% if not url %}<p class="erro-campo">Nenhum link chegou. Cole o endereço acima.</p>{% endif %}
+
+  <p class="selo" data-previa-andamento hidden><span class="ponto"></span>Lendo a página e escolhendo a categoria…</p>
+  <p class="erro-campo" data-previa-erro hidden></p>
+  <div class="previa" data-previa-cartao hidden>
+    <img data-previa-imagem alt="" hidden referrerpolicy="no-referrer">
+    <p class="meta"><span class="quebra" data-previa-autor></span></p>
+    <p class="previa-titulo quebra" data-previa-titulo>{{ titulo }}</p>
+    <p class="texto" data-previa-texto></p>
+  </div>
+  <div data-previa-categoria hidden>
+    <label for="categoria">Categoria</label>
+    <select id="categoria" name="categoria_id"></select>
+    <p class="apoio" data-previa-sugestao></p>
+  </div>
+  {% for campo in ['titulo', 'texto', 'autor', 'imagem', 'publicado_em', 'aviso', 'com_previa'] %}<input type="hidden" name="{{ campo }}">{% endfor %}
+
+  <button class="botao botao-principal" type="submit" data-rotulo-envio="Salvando…">Salvar</button>
   <a class="botao botao-fantasma" href="/">Cancelar</a>
 </form>
 {% endblock %}

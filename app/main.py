@@ -11,9 +11,10 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import config, db
+from . import classificador, config, db
 from .classificador import Fundo
 
 PASTA = config.RAIZ / "app"
@@ -188,39 +189,64 @@ def galeria(request: Request, q: str = "", categoria: str = "", revisar: int = 0
     )
 
 
-def _guardar(request: Request, url: str, origem: str) -> None:
+MENSAGENS = {
+    "criado": ("Link salvo. A galeria está lendo a página para escolher a categoria.", "ok"),
+    "restaurado": ("Este link tinha sido removido e voltou para a galeria.", "ok"),
+    "existente": ("Este link já está na galeria.", "info"),
+    "invalido": ("Isso não parece um link. Confira o endereço e tente de novo.", "erro"),
+}
+
+
+def _guardar(request: Request, dados: dict, origem: str) -> None:
     with db.conectar() as con:
-        _, resultado = db.salvar_link(con, {"url": url}, origem, restaurar=True)
-    mensagens = {
-        "criado": ("Link salvo. A galeria está lendo a página para escolher a categoria.", "ok"),
-        "restaurado": ("Este link tinha sido removido e voltou para a galeria.", "ok"),
-        "existente": ("Este link já está na galeria.", "info"),
-        "invalido": ("Isso não parece um link. Confira o endereço e tente de novo.", "erro"),
-    }
-    avisar(request, *mensagens[resultado])
+        _, resultado = db.salvar_link(con, dados, origem, restaurar=True)
+    texto, tipo = MENSAGENS[resultado]
+    if resultado == "criado" and "categoria_id" in dados:
+        texto = "Link salvo na galeria."
+    avisar(request, texto, tipo)
     fundo.acordar()
 
 
 @app.post("/links")
 def criar_link(request: Request, url: str = Form(""), voltar: str = Form("/")):
+    """Salva só o endereço; a leitura e a categoria ficam para a fila."""
     sessao(request)
-    _guardar(request, url, "manual")
+    _guardar(request, {"url": url}, "manual")
     return RedirectResponse(caminho_seguro(voltar), status_code=303)
 
 
 @app.get("/compartilhar")
-def compartilhar(request: Request, url: str = "", text: str = "", title: str = ""):
-    """Destino do menu Compartilhar do celular. Pede um toque para confirmar."""
+def compartilhar(request: Request, url: str = "", text: str = "", title: str = "", de: str = ""):
+    """Prévia antes de salvar: destino do campo da galeria e do menu Compartilhar do celular."""
     sessao(request)
     # Muitos apps mandam o link dentro do texto.
     achado = re.search(r"https?://\S+", f"{url} {text}")
-    return pagina(request, "compartilhar.html", url=achado.group(0) if achado else "", titulo=title[:300])
+    return pagina(
+        request,
+        "compartilhar.html",
+        url=achado.group(0) if achado else url.strip()[:2000],
+        titulo=title[:300],
+        origem="manual" if de == "galeria" else "compartilhado",
+    )
+
+
+@app.post("/previa")
+def previa_web(request: Request, url: str = Form("")):
+    sessao(request)
+    return classificador.previa({"url": url}, fundo.classificador, fundo.buscar)
 
 
 @app.post("/compartilhar")
-def compartilhar_salvar(request: Request, url: str = Form("")):
+async def compartilhar_salvar(request: Request):
     sessao(request)
-    _guardar(request, url, "compartilhado")
+    form = await request.form()
+    dados = {k: str(form.get(k) or "") for k in ("url", "titulo", "texto", "autor", "imagem", "publicado_em", "aviso")}
+    if form.get("com_previa"):
+        # A pessoa viu a sugestão e confirmou (ou trocou) a categoria.
+        dados |= {"categoria_id": str(form.get("categoria_id") or ""), "confirmado": True}
+    else:
+        dados = {"url": dados["url"]}  # sem prévia (JavaScript desligado): a fila lê a página
+    _guardar(request, dados, "manual" if form.get("origem") == "manual" else "compartilhado")
     return RedirectResponse("/", status_code=303)
 
 
@@ -398,6 +424,19 @@ async def _erro_http(request: Request, e: HTTPException):
 def api_ping(request: Request):
     token(request)
     return JSONResponse({"ok": True}, headers=CORS)
+
+
+@app.post("/api/previa")
+async def api_previa(request: Request):
+    token(request)
+    try:
+        item = await request.json()
+    except ValueError:
+        item = None
+    if not isinstance(item, dict):
+        raise HTTPException(400, "Pedido inválido.")
+    resultado = await run_in_threadpool(classificador.previa, item, fundo.classificador, fundo.buscar)
+    return JSONResponse(resultado, headers=CORS)
 
 
 @app.post("/api/links")

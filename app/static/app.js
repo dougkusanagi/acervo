@@ -147,6 +147,57 @@ if (fila && Number(fila.dataset.pendentes) > 0) {
   }, 3000);
 }
 
+// Prévia antes de salvar: lê a página, mostra a categoria sugerida e deixa trocar.
+const formPrevia = document.querySelector('form[data-previa]');
+if (formPrevia) {
+  const parte = (n) => formPrevia.querySelector(`[data-previa-${n}]`);
+  const campo = (n) => formPrevia.elements[n];
+  const botao = formPrevia.querySelector('button[type=submit]');
+  let pedido = 0;
+  const limpar = () => {
+    ['cartao', 'categoria', 'erro'].forEach((n) => { parte(n).hidden = true; });
+    ['titulo', 'texto', 'autor', 'imagem', 'publicado_em', 'aviso', 'com_previa'].forEach((n) => { campo(n).value = ''; });
+  };
+  const prever = async () => {
+    const url = campo('url').value.trim();
+    const meu = ++pedido;
+    limpar();
+    if (!url) return;
+    parte('andamento').hidden = false;
+    botao.disabled = true;
+    let p;
+    try { p = await enviar('/previa', { url }); } catch (e) { p = { erro: e.message, semRede: true }; }
+    if (meu !== pedido) return;
+    parte('andamento').hidden = true;
+    botao.disabled = false;
+    if (p.erro || p.existente) {
+      parte('erro').textContent = p.existente ? 'Este link já está na galeria.' : p.erro + (p.semRede ? ' Você ainda pode salvar: a galeria escolhe a categoria depois.' : '');
+      parte('erro').hidden = false;
+      botao.disabled = Boolean(p.existente) || !p.semRede;
+      return;
+    }
+    ['titulo', 'texto', 'autor', 'imagem', 'publicado_em', 'aviso'].forEach((n) => { campo(n).value = p[n] || ''; });
+    campo('com_previa').value = '1';
+    parte('autor').textContent = p.autor || p.dominio;
+    parte('titulo').textContent = p.titulo;
+    parte('texto').textContent = p.texto || p.aviso || 'A página não informou título nem descrição.';
+    const img = parte('imagem');
+    img.hidden = !p.imagem;
+    if (p.imagem) { img.onerror = () => { img.hidden = true; }; img.src = p.imagem; }
+    const sel = campo('categoria_id');
+    sel.replaceChildren(new Option('Sem categoria', ''), ...p.categorias.map((c) => new Option(c.nome, c.id)));
+    sel.value = p.categoria_id ?? '';
+    parte('sugestao').textContent = p.categoria_id
+      ? `Sugestão do modelo, com ${Math.round(p.confianca * 100)}% de certeza. Troque se não combinar.`
+      : 'O modelo não sugeriu categoria para este link. Escolha uma, se quiser.';
+    parte('cartao').hidden = false;
+    parte('categoria').hidden = false;
+    sel.focus();
+  };
+  campo('url').addEventListener('change', prever);
+  prever();
+}
+
 // Conexões: copiar e mostrar valores.
 document.querySelectorAll('[data-copiar]').forEach((b) => b.addEventListener('click', async () => {
   const campo = document.getElementById(b.dataset.copiar);

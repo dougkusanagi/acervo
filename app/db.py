@@ -154,9 +154,21 @@ def salvar_link(con: sqlite3.Connection, dados: dict, origem: str, restaurar: bo
         imagem = ""
     # Quem já manda o conteúdo (extensão) dispensa a busca de metadados.
     estado = "classificar" if (titulo or texto) else "novo"
+    categoria_id, confianca, manual = None, None, 0
+    if "categoria_id" in dados:
+        # Categoria já escolhida na prévia: o link entra pronto.
+        estado = "pronto"
+        escolhida = str(dados["categoria_id"] or "")
+        if escolhida.isdigit() and con.execute("SELECT 1 FROM categorias WHERE id = ?", (int(escolhida),)).fetchone():
+            categoria_id = int(escolhida)
+        manual = 1 if dados.get("confirmado") else 0
+        try:
+            confianca = None if manual or categoria_id is None else min(1.0, max(0.0, float(dados.get("confianca"))))
+        except (TypeError, ValueError):
+            confianca = None
     cur = con.execute(
-        "INSERT INTO links (url, dominio, titulo, texto, autor, imagem, origem, publicado_em, criado_em, estado)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO links (url, dominio, titulo, texto, autor, imagem, origem, publicado_em, criado_em, estado,"
+        " aviso, categoria_id, confianca, categoria_manual) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             url,
             dominio(url),
@@ -168,6 +180,10 @@ def salvar_link(con: sqlite3.Connection, dados: dict, origem: str, restaurar: bo
             campo("publicado_em", 40) or None,
             agora(_ordem(dados)),
             estado,
+            campo("aviso", 300),
+            categoria_id,
+            confianca,
+            manual,
         ),
     )
     return cur.lastrowid, "criado"
