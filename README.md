@@ -96,3 +96,9 @@ Os testes não carregam o modelo nem acessam a rede.
 ## Licença
 
 Uso privado.
+
+Se o X parar de carregar posts durante a importação, a extensão oferece **Tentar continuar**, sem voltar ao início. Uma pausa no carregamento não confirma que todos os itens foram importados. Mantenha a aba aberta; ela pode ficar em segundo plano.
+
+Ao reencontrar lotes inteiros de posts já importados ou removidos, a extensão reduz a espera entre as rolagens. Ela mantém a sobreposição da leitura e volta ao ritmo normal quando encontra posts novos ou aguarda o X carregar.
+
+Antes de importar, a extensão consulta os endereços do X já conhecidos pelo Acervo e dispensa extrair e reenviar esses posts. Itens removidos continuam ignorados. Se a consulta falhar, a verificação de duplicados continua no envio normal.

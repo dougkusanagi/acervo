@@ -413,3 +413,18 @@ def test_extensao_salva_sugestao_nao_confirmada_com_confianca(anonimo, api):
         0,
         0.4,
     )
+
+
+def test_consulta_posts_conhecidos_exige_token_e_inclui_removidos(anonimo, api):
+    assert anonimo.post("/api/x/conhecidos").status_code == 401
+    with db.conectar() as con:
+        for url in ("https://x.com/a/status/1", "https://x.com/a/status/2", "https://example.com/"):
+            db.salvar_link(con, {"url": url}, "x_salvos", restaurar=False)
+        con.execute("UPDATE links SET excluido_em = ? WHERE url = ?", (db.agora(), "https://x.com/a/status/2"))
+    r = anonimo.post("/api/x/conhecidos", headers=api)
+    assert r.status_code == 200
+    assert r.headers["Access-Control-Allow-Origin"] == "*"
+    assert sorted(r.json()["links"], key=lambda p: p["url"]) == [
+        {"url": "https://x.com/a/status/1", "removido": False},
+        {"url": "https://x.com/a/status/2", "removido": True},
+    ]

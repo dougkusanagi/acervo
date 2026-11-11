@@ -12,6 +12,12 @@ function acervoTexto(no) {
   return saida;
 }
 
+function acervoUrlPost(article) {
+  const href = article.querySelector('a[href*="/status/"] time')?.closest('a')?.getAttribute('href');
+  const achado = href?.match(/^\/([^/]+)\/status\/(\d+)/);
+  return achado ? `https://x.com/${achado[1]}/status/${achado[2]}` : null;
+}
+
 function extrairPost(article) {
   const hora = article.querySelector('a[href*="/status/"] time');
   const achado = hora?.closest('a')?.getAttribute('href')?.match(/^\/([^/]+)\/status\/(\d+)/);

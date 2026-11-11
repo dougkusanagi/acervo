@@ -426,6 +426,17 @@ def api_ping(request: Request):
     return JSONResponse({"ok": True}, headers=CORS)
 
 
+@app.post("/api/x/conhecidos")
+def api_x_conhecidos(request: Request):
+    token(request)
+    with db.conectar() as con:
+        rows = con.execute("SELECT url, excluido_em FROM links WHERE dominio = 'x.com'").fetchall()
+    return JSONResponse(
+        {"links": [{"url": row["url"], "removido": row["excluido_em"] is not None} for row in rows]},
+        headers=CORS,
+    )
+
+
 @app.post("/api/previa")
 async def api_previa(request: Request):
     token(request)

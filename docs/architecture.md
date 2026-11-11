@@ -5,7 +5,7 @@ O Acervo é um servidor único, para uma pessoa, que guarda links num banco SQLi
 ```mermaid
 flowchart LR
   pessoa[Pessoa] -->|navegador ou app instalado| web[Servidor FastAPI]
-  ext[Extensão do navegador] -->|"POST /api/previa e /api/links (token)"| web
+  ext[Extensão do navegador] -->|"POST /api/previa, /api/links e /api/x/conhecidos (token)"| web
   web -->|prévia: categoria sugerida| laya
   x[x.com na sessão da pessoa] -.->|lido pela extensão| ext
   web --> db[(SQLite)]

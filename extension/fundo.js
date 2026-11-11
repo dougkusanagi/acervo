@@ -20,6 +20,7 @@ async function chamar(caminho, corpo) {
 
 chrome.runtime.onMessage.addListener((msg, _remetente, responder) => {
   if (msg?.tipo === 'enviar') chamar('/api/links', { itens: msg.itens, origem: msg.origem }).then(responder);
+  else if (msg?.tipo === 'conhecidos') chamar('/api/x/conhecidos', {}).then(responder);
   else if (msg?.tipo === 'previa') chamar('/api/previa', msg.item).then(responder); // lê e sugere categoria, sem salvar
   else return false;
   return true; // resposta assíncrona
