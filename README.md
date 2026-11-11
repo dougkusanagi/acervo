@@ -6,7 +6,7 @@ Galeria pessoal para guardar links e posts do X, organizados por assunto por um 
 
 - Salvar qualquer link colando o endereço na galeria. A galeria busca título, texto e imagem.
 - Ver a categoria sugerida pelo modelo antes de salvar e trocá-la, na galeria, no celular e na extensão.
-- Importar os itens salvos (bookmarks) do X com a extensão do navegador, usando a sua sessão.
+- Importar os itens salvos do X em `https://x.com/i/history` com a extensão do navegador, usando a sua sessão.
 - Salvar a página aberta pela extensão.
 - Ao salvar um post no X (botão de itens salvos), a extensão oferece guardá-lo também na galeria. Ela mostra a categoria sugerida e salva sozinha em 8 segundos se você não mexer. Dá para desligar nas opções.
 - Receber links do menu Compartilhar do celular, com a galeria instalada como app (exige https).

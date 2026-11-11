@@ -89,7 +89,7 @@ el('abrir').addEventListener('click', async (e) => {
   const aba = await abaAtual();
   let url;
   try { url = new URL(aba?.url || ''); } catch (e) { return; }
-  if (url.hostname === 'x.com' && url.pathname.startsWith('/i/bookmarks')) {
+  if (url.hostname === 'x.com' && /^\/i\/(history|bookmarks)(\/|$)/.test(url.pathname)) {
     el('importar').hidden = false;
     el('importar').className = 'principal';
     el('salvar').hidden = true;
