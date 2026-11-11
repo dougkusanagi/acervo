@@ -26,25 +26,46 @@ async function abaAtual() {
   return aba;
 }
 
-el('salvar').addEventListener('click', async () => {
-  el('salvar').disabled = true;
-  estado('Salvando…');
+let item; // página lida, pronta para salvar
+let sugerida; // prévia devolvida pela galeria
+
+// Ao abrir: lê a página e pede a categoria sugerida. Nada é salvo antes do clique em "Salvar".
+async function prever() {
   const aba = await abaAtual();
-  if (!/^https?:/.test(aba?.url || '')) {
-    el('salvar').disabled = false;
-    return estado('Esta página não tem um endereço que possa ser salvo.', true);
-  }
-  let item = { url: aba.url, titulo: aba.title || '' };
+  if (!/^https?:/.test(aba?.url || '')) return estado('Esta página não tem um endereço que possa ser salvo.', true);
+  estado('Lendo a página e escolhendo a categoria…');
+  item = { url: aba.url, titulo: aba.title || '' };
   try {
     const [r] = await chrome.scripting.executeScript({ target: { tabId: aba.id }, files: ['extrair.js'] })
       .then(() => chrome.scripting.executeScript({ target: { tabId: aba.id }, func: lerPagina }));
     if (r?.result?.url) item = r.result;
   } catch (e) { /* página protegida pelo navegador: salva só endereço e título */ }
-  const r = await chrome.runtime.sendMessage({ tipo: 'enviar', itens: [item], origem: 'extensao' });
+  const p = await chrome.runtime.sendMessage({ tipo: 'previa', item });
+  if (!p || p.erro) return estado(p?.erro || 'A extensão não respondeu. Tente de novo.', true);
+  if (p.existente) return estado('Esta página já está na galeria.');
+  sugerida = p;
+  el('titulo').textContent = p.titulo || p.texto || p.url;
+  el('categoria').replaceChildren(new Option('Sem categoria', ''), ...p.categorias.map((c) => new Option(c.nome, c.id)));
+  el('categoria').value = p.categoria_id ?? '';
+  el('sugestao').textContent = p.categoria_id
+    ? `Sugestão do modelo, com ${Math.round(p.confianca * 100)}% de certeza.`
+    : (p.aviso || 'O modelo não sugeriu categoria para esta página.');
+  el('previa').hidden = false;
   el('salvar').disabled = false;
-  if (!r || r.erro) return estado(r?.erro || 'A extensão não respondeu. Tente de novo.', true);
+  estado('');
+  el('categoria').focus();
+}
+
+el('salvar').addEventListener('click', async () => {
+  el('salvar').disabled = true;
+  estado('Salvando…');
+  const dados = { ...item, titulo: sugerida.titulo, texto: sugerida.texto, autor: sugerida.autor, imagem: sugerida.imagem,
+    publicado_em: sugerida.publicado_em, aviso: sugerida.aviso, categoria_id: el('categoria').value, confirmado: true };
+  const r = await chrome.runtime.sendMessage({ tipo: 'enviar', itens: [dados], origem: 'extensao' });
+  if (!r || r.erro) { el('salvar').disabled = false; return estado(r?.erro || 'A extensão não respondeu. Tente de novo.', true); }
   if (r.invalido) return estado('A galeria não aceitou este endereço.', true);
-  estado(r.existente ? 'Esta página já está na galeria.' : 'Página salva. A galeria vai escolher a categoria.');
+  el('previa').hidden = true;
+  estado(r.existente ? 'Esta página já está na galeria.' : 'Página salva na galeria.');
 });
 
 el('importar').addEventListener('click', async () => {
@@ -72,7 +93,7 @@ el('abrir').addEventListener('click', async (e) => {
     el('importar').hidden = false;
     el('importar').className = 'principal';
     el('salvar').hidden = true;
+    return;
   }
-  const { base, token } = await chrome.storage.local.get(['base', 'token']);
-  if (!base || !token) estado('Falta configurar a extensão. Abra as opções.', true);
+  prever();
 })();

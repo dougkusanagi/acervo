@@ -1,0 +1,98 @@
+// Quando você salva um post no X (botão de itens salvos), oferece guardá-lo também no Acervo.
+// Mostra a categoria sugerida pelo modelo; você pode trocar ou desistir antes de salvar.
+(() => {
+  if (window.__acervoCaptura) return;
+  window.__acervoCaptura = true;
+  const ESPERA = 8; // segundos até salvar sozinho com a categoria sugerida
+
+  let pilha;
+  function criarPainel() {
+    if (!pilha?.isConnected) {
+      pilha = document.createElement('div');
+      pilha.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:99999;display:grid;gap:8px;width:min(340px,calc(100vw - 32px))';
+      document.body.append(pilha);
+    }
+    const painel = document.createElement('div');
+    painel.setAttribute('role', 'status');
+    painel.style.cssText = 'padding:14px 16px;border-radius:14px;background:#1d1b16;color:#fffdf8;font:14px/1.45 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.4)';
+    pilha.append(painel);
+    return painel;
+  }
+  const botao = (rotulo, cheio) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = rotulo;
+    b.style.cssText = `font:inherit;font-weight:600;min-height:36px;padding:0 12px;border-radius:8px;border:1px solid #fffdf8;cursor:pointer;background:${cheio ? '#fffdf8' : 'none'};color:${cheio ? '#1d1b16' : 'inherit'}`;
+    return b;
+  };
+  const pedir = async (msg) => {
+    try { return (await chrome.runtime.sendMessage(msg)) || { erro: 'A extensão não respondeu. Recarregue a página.' }; }
+    catch (e) { return { erro: 'A extensão foi atualizada. Recarregue esta página para voltar a salvar no Acervo.' }; }
+  };
+
+  async function oferecer(post) {
+    const painel = criarPainel();
+    const titulo = document.createElement('strong');
+    titulo.textContent = 'Acervo';
+    const texto = document.createElement('p');
+    texto.style.margin = '4px 0 0';
+    texto.textContent = 'Lendo o post e escolhendo a categoria…';
+    painel.append(titulo, texto);
+    const fechar = (mensagem, ms = 3500) => {
+      painel.replaceChildren(titulo, texto);
+      texto.textContent = mensagem;
+      setTimeout(() => painel.remove(), ms);
+    };
+
+    const p = await pedir({ tipo: 'previa', item: post });
+    if (p.erro) return fechar(p.erro, 8000);
+    if (p.existente) return fechar('Este post já está na galeria.');
+
+    const sel = document.createElement('select');
+    sel.setAttribute('aria-label', 'Categoria');
+    sel.style.cssText = 'width:100%;min-height:36px;margin:8px 0;border-radius:8px;font:inherit;padding:0 8px;background:#fffdf8;color:#1d1b16';
+    sel.append(new Option('Sem categoria', ''), ...p.categorias.map((c) => new Option(c.nome, c.id)));
+    sel.value = p.categoria_id ?? '';
+    const salvarAgora = botao('Salvar', true);
+    const desistir = botao('Não salvar');
+    const linha = document.createElement('div');
+    linha.style.cssText = 'display:flex;gap:8px';
+    linha.append(salvarAgora, desistir);
+    painel.append(sel, linha);
+
+    let confirmado = false;
+    let resta = ESPERA;
+    const sugestao = p.categoria_id ? `Sugestão do modelo (${Math.round(p.confianca * 100)}% de certeza).` : (p.aviso || 'O modelo não sugeriu categoria.');
+    const mostrar = () => { texto.textContent = confirmado ? 'Escolha a categoria e salve.' : `${sugestao} Salva sozinho em ${resta} s.`; };
+    mostrar();
+    const relogio = setInterval(() => { resta -= 1; if (resta <= 0) salvar(); else mostrar(); }, 1000);
+    const assumir = () => { confirmado = true; clearInterval(relogio); mostrar(); };
+    sel.addEventListener('pointerdown', assumir);
+    sel.addEventListener('focus', assumir);
+    sel.addEventListener('change', assumir);
+
+    async function salvar() {
+      clearInterval(relogio);
+      const item = { ...post };
+      // Sem confirmação e sem sugestão, a galeria tenta classificar de novo depois.
+      if (confirmado || p.categoria_id) Object.assign(item, { categoria_id: sel.value, confianca: p.confianca, confirmado });
+      painel.replaceChildren(titulo, texto);
+      texto.textContent = 'Salvando…';
+      const r = await pedir({ tipo: 'enviar', itens: [item], origem: 'extensao' });
+      fechar(r.erro || (r.criado || r.restaurado ? `Salvo no Acervo${sel.value ? ` em “${sel.selectedOptions[0].text}”` : ''}.` : 'Este post já está na galeria.'), r.erro ? 8000 : 3500);
+    }
+    salvarAgora.addEventListener('click', () => { confirmado = true; salvar(); });
+    desistir.addEventListener('click', () => { clearInterval(relogio); painel.remove(); });
+  }
+
+  document.addEventListener('click', async (e) => {
+    // "bookmark" é o botão de salvar; "removeBookmark" (tirar dos salvos) não dispara nada.
+    const alvo = e.target instanceof Element && e.target.closest('[data-testid="bookmark"]');
+    const article = alvo && alvo.closest('article[data-testid="tweet"]');
+    if (!article) return;
+    const post = extrairPost(article);
+    if (!post) return;
+    const { capturar } = await chrome.storage.local.get('capturar').catch(() => ({ capturar: false }));
+    if (capturar !== false) oferecer(post);
+  }, true);
+})();

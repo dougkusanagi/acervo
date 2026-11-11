@@ -1,7 +1,8 @@
 const el = (id) => document.getElementById(id);
 const estado = (texto, erro) => { el('estado').textContent = texto; el('estado').className = erro ? 'erro' : ''; };
 
-chrome.storage.local.get(['base', 'token']).then(({ base, token }) => {
+chrome.storage.local.get(['base', 'token', 'capturar']).then(({ base, token, capturar }) => {
+  el('capturar').checked = capturar !== false;
   el('base').value = base || '';
   el('token').value = token || '';
 });
@@ -18,7 +19,7 @@ el('form').addEventListener('submit', async (e) => {
     if (r.status === 401) estado('A galeria respondeu, mas recusou o token. Copie o token de novo na página Conexões.', true);
     else if (!r.ok) estado(`A galeria respondeu com erro (${r.status}). Confira o endereço.`, true);
     else {
-      await chrome.storage.local.set({ base, token });
+      await chrome.storage.local.set({ base, token, capturar: el('capturar').checked });
       el('base').value = base;
       estado('Conexão confirmada. As opções foram salvas.');
     }

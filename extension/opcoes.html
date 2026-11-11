@@ -10,6 +10,8 @@
   label { display: block; font-weight: 600; margin-top: 16px; }
   input { width: 100%; box-sizing: border-box; min-height: 40px; padding: 0 12px; margin-top: 4px; font: inherit; border: 1px solid #8886; border-radius: 9px; }
   small { color: #777; }
+  label.marcar { display: flex; gap: 10px; align-items: center; font-weight: 400; }
+  label.marcar input { width: 18px; min-height: 18px; height: 18px; margin: 0; flex: none; }
   button { min-height: 40px; margin-top: 18px; padding: 0 18px; border-radius: 9px; border: 0; background: #a83c18; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
   button[disabled] { opacity: .6; }
   #estado { margin-top: 14px; min-height: 1.5em; }
@@ -24,7 +26,8 @@
   <input id="base" type="url" required placeholder="http://localhost:8420">
   <label for="token">Token</label>
   <input id="token" type="password" required autocomplete="off">
-  <small>O token fica guardado só neste navegador.</small><br>
+  <small>O token fica guardado só neste navegador.</small>
+  <label class="marcar"><input id="capturar" type="checkbox"> Ao salvar um post no X, oferecer guardá-lo também no Acervo</label>
   <button type="submit" id="salvar">Salvar e testar</button>
 </form>
 <p id="estado" role="status" aria-live="polite"></p>

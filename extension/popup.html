@@ -10,6 +10,10 @@
   button { display: block; width: 100%; min-height: 38px; margin-top: 8px; padding: 0 12px; border-radius: 9px; border: 1px solid #8884; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
   button.principal { background: #a83c18; border-color: #a83c18; color: #fff; }
   button[disabled] { opacity: .6; cursor: progress; }
+  #titulo { margin: 0 0 8px; font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  label { font-weight: 600; font-size: 13px; }
+  select { width: 100%; min-height: 36px; margin-top: 4px; font: inherit; border-radius: 9px; }
+  #sugestao { margin: 4px 0 0; font-size: 12.5px; opacity: .75; }
   #estado { margin: 10px 0 0; min-height: 1.4em; overflow-wrap: anywhere; }
   #estado.erro { color: #c0392b; }
   a { color: inherit; font-size: 13px; }
@@ -18,7 +22,13 @@
 </head>
 <body>
 <h1>Acervo</h1>
-<button id="salvar" class="principal" type="button">Salvar esta página</button>
+<div id="previa" hidden>
+  <p id="titulo"></p>
+  <label for="categoria">Categoria</label>
+  <select id="categoria"></select>
+  <p id="sugestao"></p>
+</div>
+<button id="salvar" class="principal" type="button" disabled>Salvar na galeria</button>
 <button id="importar" type="button" hidden>Importar itens salvos</button>
 <p id="estado" role="status" aria-live="polite"></p>
 <p class="rodape"><a href="#" id="abrir">Abrir a galeria</a><a href="#" id="opcoes">Opções</a></p>
