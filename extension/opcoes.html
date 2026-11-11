@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Opções do Acervo</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { max-width: 520px; margin: 40px auto; padding: 0 16px; font: 15px/1.5 system-ui, sans-serif; }
+  h1 { font: 600 24px ui-serif, Georgia, serif; }
+  label { display: block; font-weight: 600; margin-top: 16px; }
+  input { width: 100%; box-sizing: border-box; min-height: 40px; padding: 0 12px; margin-top: 4px; font: inherit; border: 1px solid #8886; border-radius: 9px; }
+  small { color: #777; }
+  button { min-height: 40px; margin-top: 18px; padding: 0 18px; border-radius: 9px; border: 0; background: #a83c18; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  button[disabled] { opacity: .6; }
+  #estado { margin-top: 14px; min-height: 1.5em; }
+  #estado.erro { color: #c0392b; }
+</style>
+</head>
+<body>
+<h1>Opções do Acervo</h1>
+<p>Copie os dois valores da página <strong>Conexões</strong> da sua galeria.</p>
+<form id="form">
+  <label for="base">Endereço da galeria</label>
+  <input id="base" type="url" required placeholder="http://localhost:8420">
+  <label for="token">Token</label>
+  <input id="token" type="password" required autocomplete="off">
+  <small>O token fica guardado só neste navegador.</small><br>
+  <button type="submit" id="salvar">Salvar e testar</button>
+</form>
+<p id="estado" role="status" aria-live="polite"></p>
+<script src="opcoes.js"></script>
+</body>
+</html>

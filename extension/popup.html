@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Acervo</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { width: 300px; margin: 0; padding: 14px; font: 14px/1.45 system-ui, sans-serif; }
+  h1 { font: 600 18px ui-serif, Georgia, serif; margin: 0 0 10px; }
+  button { display: block; width: 100%; min-height: 38px; margin-top: 8px; padding: 0 12px; border-radius: 9px; border: 1px solid #8884; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+  button.principal { background: #a83c18; border-color: #a83c18; color: #fff; }
+  button[disabled] { opacity: .6; cursor: progress; }
+  #estado { margin: 10px 0 0; min-height: 1.4em; overflow-wrap: anywhere; }
+  #estado.erro { color: #c0392b; }
+  a { color: inherit; font-size: 13px; }
+  p.rodape { margin: 12px 0 0; display: flex; gap: 12px; }
+</style>
+</head>
+<body>
+<h1>Acervo</h1>
+<button id="salvar" class="principal" type="button">Salvar esta página</button>
+<button id="importar" type="button" hidden>Importar itens salvos</button>
+<p id="estado" role="status" aria-live="polite"></p>
+<p class="rodape"><a href="#" id="abrir">Abrir a galeria</a><a href="#" id="opcoes">Opções</a></p>
+<script src="popup.js"></script>
+</body>
+</html>
