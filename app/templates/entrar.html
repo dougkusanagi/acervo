@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% set sem_menu = true %}
+{% block titulo %}Entrar · Acervo{% endblock %}
+{% block classe_main %}centro{% endblock %}
+{% block conteudo %}
+<form class="cartao-form" method="post" action="/entrar">
+  <h1><img src="/static/icone.svg" alt="" width="36" height="36">Acervo</h1>
+  <p class="apoio">Seus links e posts salvos, organizados por assunto.</p>
+  {% if sem_senha %}
+  <p class="aviso aviso-erro">A galeria ainda não tem senha. Defina <code>GALERIA_SENHA</code> no arquivo <code>.env</code> e inicie a galeria de novo.</p>
+  {% else %}
+  <input type="hidden" name="voltar" value="{{ voltar }}">
+  <label for="senha">Senha</label>
+  <input id="senha" name="senha" type="password" autocomplete="current-password" required autofocus
+         {% if erro %}aria-invalid="true" aria-describedby="erro-senha"{% endif %}>
+  {% if erro %}<p class="erro-campo" id="erro-senha">{{ erro }}</p>{% endif %}
+  <button class="botao botao-principal" type="submit">Entrar</button>
+  {% endif %}
+</form>
+{% endblock %}

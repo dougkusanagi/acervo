@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% set secao = 'galeria' %}
+{% block titulo %}Salvar link · Acervo{% endblock %}
+{% block classe_main %}centro{% endblock %}
+{% block conteudo %}
+<form class="cartao-form" method="post" action="/compartilhar" data-envio>
+  <h1>Salvar na galeria</h1>
+  {% if titulo %}<p class="apoio quebra">{{ titulo }}</p>{% endif %}
+  <label for="url">Link</label>
+  <input id="url" name="url" type="url" inputmode="url" value="{{ url }}" required placeholder="https://">
+  {% if not url %}<p class="erro-campo">O app de origem não enviou um link. Cole o endereço acima.</p>{% endif %}
+  <button class="botao botao-principal" type="submit" autofocus data-rotulo-envio="Salvando…">Salvar</button>
+  <a class="botao botao-fantasma" href="/">Cancelar</a>
+</form>
+{% endblock %}

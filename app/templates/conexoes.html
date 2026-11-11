@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% set secao = 'conexoes' %}
+{% block titulo %}Conexões · Acervo{% endblock %}
+{% block classe_main %}estreito{% endblock %}
+{% block conteudo %}
+<h1>Conexões</h1>
+
+<h2>Extensão do navegador</h2>
+<p class="apoio">A extensão salva a página aberta com um clique e importa os itens salvos do X. Ela funciona no Chrome, no Brave e no Edge.</p>
+<ol class="passos">
+  <li>Abra <code>chrome://extensions</code> (no Brave, <code>brave://extensions</code>) e ative o <strong>Modo do desenvolvedor</strong>.</li>
+  <li>Clique em <strong>Carregar sem compactação</strong> e escolha a pasta <code>extension</code> deste projeto.</li>
+  <li>Abra as opções da extensão e preencha os dois campos abaixo.</li>
+</ol>
+<div class="copiar"><label for="c-base">Endereço da galeria</label>
+  <div><input id="c-base" readonly value="{{ base }}"><button class="botao" type="button" data-copiar="c-base">Copiar</button></div></div>
+<div class="copiar"><label for="c-token">Token</label>
+  <div><input id="c-token" readonly value="{{ token }}" type="password"><button class="botao" type="button" data-mostrar="c-token" aria-pressed="false">Mostrar</button><button class="botao" type="button" data-copiar="c-token">Copiar</button></div></div>
+<form method="post" action="/conexoes/token" data-envio>
+  <button class="botao botao-perigo" type="submit" data-confirmar="Gerar um novo token? A extensão para de funcionar até você colar o novo token nas opções dela.">Gerar novo token</button>
+</form>
+
+<h2>Importar os itens salvos do X</h2>
+<ol class="passos">
+  <li>No navegador em que você usa o X, abra <a href="https://x.com/i/bookmarks" target="_blank" rel="noopener noreferrer">x.com/i/bookmarks</a>.</li>
+  <li>Clique no ícone da extensão e em <strong>Importar itens salvos</strong>.</li>
+  <li>Deixe a aba aberta e visível. A extensão rola a lista até o fim e envia cada post para a galeria.</li>
+</ol>
+<p class="apoio">A importação lê a página com a sua sessão. O X não oferece exportação e proíbe automação nos termos de uso; por isso a extensão rola devagar, e você pode parar a qualquer momento. Rode de novo quando quiser trazer itens novos: os que já estão na galeria não são duplicados.</p>
+
+<h2>Celular</h2>
+{% if https %}
+<ol class="passos">
+  <li>Abra este endereço no Chrome do celular e entre com a sua senha.</li>
+  <li>No menu do navegador, toque em <strong>Adicionar à tela inicial</strong> ou <strong>Instalar app</strong>.</li>
+  <li>Em qualquer app, toque em <strong>Compartilhar</strong> e escolha <strong>Acervo</strong>.</li>
+</ol>
+{% else %}
+<p class="aviso aviso-info">Para instalar a galeria no celular e usar o menu Compartilhar, ela precisa ser aberta por um endereço <strong>https</strong>. Você está em <code>{{ base }}</code>. O README explica as opções de acesso.</p>
+{% endif %}
+{% endblock %}

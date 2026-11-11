@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% set secao = 'galeria' %}
+{% block conteudo %}
+<section class="barra">
+  <form class="adicionar" method="post" action="/links" data-envio>
+    <input type="hidden" name="voltar" value="{{ endereco() }}">
+    <label class="so-leitor" for="novo-url">Link para salvar</label>
+    <input id="novo-url" name="url" type="url" inputmode="url" required placeholder="Cole um link para salvar">
+    <button class="botao botao-principal" type="submit" data-rotulo-envio="Salvando…">Salvar</button>
+  </form>
+  <form class="busca" method="get" action="/" role="search">
+    {% if categoria %}<input type="hidden" name="categoria" value="{{ categoria }}">{% endif %}
+    {% if revisar %}<input type="hidden" name="revisar" value="1">{% endif %}
+    <label class="so-leitor" for="q">Buscar nos links salvos</label>
+    <input id="q" name="q" type="search" value="{{ q }}" placeholder="Buscar por texto, autor ou endereço">
+    <button class="botao" type="submit">Buscar</button>
+  </form>
+</section>
+
+<nav class="filtros" aria-label="Filtrar por categoria">
+  <a class="chip" href="{{ endereco(categoria='', revisar='') }}" {% if not categoria and not revisar %}aria-current="true"{% endif %}>Todos <b>{{ geral }}</b></a>
+  {% for c in categorias %}
+  <a class="chip" href="{{ endereco(categoria=c.id, revisar='') }}" {% if categoria == c.id|string %}aria-current="true"{% endif %}>{{ c.nome }} <b>{{ c.n }}</b></a>
+  {% endfor %}
+  {% if sem %}<a class="chip" href="{{ endereco(categoria='sem', revisar='') }}" {% if categoria == 'sem' %}aria-current="true"{% endif %}>Sem categoria <b>{{ sem }}</b></a>{% endif %}
+  {% if a_revisar %}<a class="chip chip-revisar" href="{{ endereco(categoria='', revisar=1) }}" {% if revisar %}aria-current="true"{% endif %} title="Links em que o modelo teve pouca certeza da categoria">A revisar <b>{{ a_revisar }}</b></a>{% endif %}
+</nav>
+
+<p class="fila" id="fila" data-pendentes="{{ pendentes }}" {% if not pendentes and not erro_fundo %}hidden{% endif %}>
+  {% if erro_fundo %}
+  <span class="ponto ponto-erro"></span>O classificador não iniciou; a galeria tenta de novo a cada minuto. {{ pendentes }} links aguardam categoria. <span class="detalhe">Detalhe: {{ erro_fundo }}</span>
+  {% else %}
+  <span class="ponto"></span><span data-fila-texto>{{ pendentes }} {{ 'link aguarda' if pendentes == 1 else 'links aguardam' }} leitura e categoria.</span> A página atualiza sozinha.
+  {% endif %}
+</p>
+
+{% if revisar %}<p class="apoio">O modelo teve menos de {{ (limite * 100)|round|int }}% de certeza nestes links. Confira a categoria; ao escolher uma, o link sai desta lista.</p>{% endif %}
+
+{% if links %}
+<ul class="grade">
+  {% for l in links %}
+  <li class="cartao" data-link="{{ l.id }}">
+    {% if l.imagem %}<a class="capa" href="{{ l.url }}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="{{ l.imagem }}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></a>{% endif %}
+    <div class="corpo">
+      <p class="meta">
+        <span class="quebra">{{ l.autor or l.dominio }}</span>
+        {% if l.publicado_em|data %}<time>{{ l.publicado_em|data }}</time>{% endif %}
+      </p>
+      {% if l.titulo %}<h2><a href="{{ l.url }}" target="_blank" rel="noopener noreferrer">{{ l.titulo }}</a></h2>{% endif %}
+      {% if l.texto %}
+      <p class="texto" data-texto>{{ l.texto }}</p>
+      <button class="mais" type="button" data-mais hidden aria-expanded="false">Mostrar tudo</button>
+      {% endif %}
+      {% if not l.titulo and not l.texto and l.estado == 'pronto' %}<p class="apoio">{{ l.aviso or 'A página não informou título nem descrição.' }}</p>{% endif %}
+      <a class="origem quebra" href="{{ l.url }}" target="_blank" rel="noopener noreferrer">{% if not l.titulo %}Abrir em {% endif %}{{ l.dominio }}<span class="so-leitor"> (abre em nova aba)</span> ↗</a>
+    </div>
+    <div class="rodape">
+      {% if l.estado != 'pronto' %}
+      <span class="selo"><span class="ponto"></span>{{ 'Lendo a página…' if l.estado == 'novo' else 'Escolhendo categoria…' }}</span>
+      {% else %}
+      <label class="so-leitor" for="cat-{{ l.id }}">Categoria</label>
+      <select id="cat-{{ l.id }}" data-categoria {% if not l.categoria_manual and (l.confianca is none or l.confianca < limite) %}class="incerto" title="O modelo teve pouca certeza desta categoria"{% endif %}>
+        <option value="" {% if not l.categoria_id %}selected{% endif %}>Sem categoria</option>
+        {% for c in categorias %}<option value="{{ c.id }}" {% if l.categoria_id == c.id %}selected{% endif %}>{{ c.nome }}</option>{% endfor %}
+      </select>
+      {% endif %}
+      <button class="icone" type="button" data-excluir aria-label="Remover link de {{ l.autor or l.dominio }}" title="Remover">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3m-7 0 1 13h8l1-13"/></svg>
+      </button>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% if paginas > 1 %}
+<nav class="paginas" aria-label="Páginas">
+  {% if pagina_n > 1 %}<a class="botao" href="{{ endereco(pagina_n=pagina_n - 1 if pagina_n > 2 else '') }}" rel="prev">← Anterior</a>{% else %}<span></span>{% endif %}
+  <span>Página {{ pagina_n }} de {{ paginas }} · {{ total }} links</span>
+  {% if pagina_n < paginas %}<a class="botao" href="{{ endereco(pagina_n=pagina_n + 1) }}" rel="next">Próxima →</a>{% else %}<span></span>{% endif %}
+</nav>
+{% endif %}
+{% elif geral == 0 %}
+<section class="vazio">
+  <h1>Sua galeria está vazia</h1>
+  <p>Há três formas de trazer conteúdo para cá:</p>
+  <ol>
+    <li><strong>Cole um link</strong> no campo acima. Vale para posts do X e para qualquer site.</li>
+    <li><strong>Importe os itens salvos do X</strong> com a extensão do navegador.</li>
+    <li><strong>Compartilhe pelo celular</strong> depois de instalar a galeria como app.</li>
+  </ol>
+  <a class="botao botao-principal" href="/conexoes">Configurar extensão e celular</a>
+</section>
+{% else %}
+<section class="vazio">
+  <h1>Nenhum link encontrado</h1>
+  <p>{% if q %}Nada combina com “<span class="quebra">{{ q }}</span>”{% if categoria or revisar %} neste filtro{% endif %}.{% else %}Não há links neste filtro.{% endif %}</p>
+  <a class="botao" href="/">Ver todos os links</a>
+</section>
+{% endif %}
+{% endblock %}

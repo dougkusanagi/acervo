@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% set secao = 'categorias' %}
+{% block titulo %}Categorias · Acervo{% endblock %}
+{% block classe_main %}estreito{% endblock %}
+{% block conteudo %}
+<h1>Categorias</h1>
+<p class="apoio">O modelo escolhe uma destas categorias para cada link. A descrição diz ao modelo o que cabe em cada uma: quanto mais clara, melhor a escolha. O limite é de {{ maximo }} categorias.</p>
+
+<ul class="lista-cat">
+  {% for c in categorias %}
+  <li>
+    <form method="post" action="/categorias/{{ c.id }}" class="linha-cat" data-envio>
+      <div class="campo"><label for="nome-{{ c.id }}">Nome</label>
+        <input id="nome-{{ c.id }}" name="nome" value="{{ c.nome }}" required maxlength="40"></div>
+      <div class="campo campo-largo"><label for="desc-{{ c.id }}">O que cabe aqui</label>
+        <input id="desc-{{ c.id }}" name="descricao" value="{{ c.descricao }}" maxlength="200"></div>
+      <span class="contagem">{{ c.n }} {{ 'link' if c.n == 1 else 'links' }}</span>
+      <button class="botao" type="submit" data-rotulo-envio="Salvando…">Salvar</button>
+      <button class="botao botao-perigo" type="submit" formaction="/categorias/{{ c.id }}/excluir" formnovalidate
+              data-confirmar="Remover a categoria “{{ c.nome }}”? Os {{ c.n }} links dela serão classificados de novo.">Remover</button>
+    </form>
+  </li>
+  {% else %}
+  <li class="apoio">Nenhuma categoria. Crie pelo menos duas para o modelo poder escolher.</li>
+  {% endfor %}
+</ul>
+
+<h2>Nova categoria</h2>
+{% if categorias|length >= maximo %}
+<p class="apoio">Você chegou ao limite de {{ maximo }} categorias. Remova uma para criar outra.</p>
+{% else %}
+<form method="post" action="/categorias" class="linha-cat" data-envio>
+  <div class="campo"><label for="nome-nova">Nome</label>
+    <input id="nome-nova" name="nome" value="{{ rascunho.nome }}" required maxlength="40"></div>
+  <div class="campo campo-largo"><label for="desc-nova">O que cabe aqui <span class="opcional">(opcional)</span></label>
+    <input id="desc-nova" name="descricao" value="{{ rascunho.descricao }}" maxlength="200" placeholder="ex.: receitas, restaurantes, comida"></div>
+  <button class="botao botao-principal" type="submit" data-rotulo-envio="Criando…">Criar categoria</button>
+</form>
+{% endif %}
+
+<h2>Aplicar mudanças</h2>
+<p class="apoio">Depois de criar ou editar categorias, classifique de novo os links já salvos. Os links que você categorizou à mão não mudam.</p>
+<form method="post" action="/categorias/reclassificar" data-envio>
+  <button class="botao" type="submit" data-rotulo-envio="Enviando para a fila…">Reclassificar tudo</button>
+</form>
+{% endblock %}

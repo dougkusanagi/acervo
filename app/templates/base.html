@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block titulo %}Acervo{% endblock %}</title>
+<meta name="theme-color" content="#f4f1ea">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/icone-192.png">
+<script>
+(function () {
+  var t = 'system';
+  try { t = localStorage.getItem('tema') || 'system'; } catch (e) {}
+  var escuro = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = escuro ? 'dark' : 'light';
+  document.documentElement.dataset.temaEscolhido = t;
+})();
+</script>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+{% macro tema(grupo) %}
+<fieldset class="tema" data-tema>
+  <legend class="so-leitor">Tema</legend>
+  {% for valor, rotulo, icone in [('light','Claro','M12 4V2m0 20v-2m8-8h2M2 12h2m13.7-5.7 1.4-1.4M4.9 19.1l1.4-1.4m0-11.4L4.9 4.9m14.2 14.2-1.4-1.4M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z'), ('dark','Escuro','M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z'), ('system','Sistema','M4 5h16v11H4zM9 20h6m-3-4v4')] %}
+  <label title="{{ rotulo }}">
+    <input type="radio" name="tema-{{ grupo }}" value="{{ valor }}">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ icone }}"/></svg>
+    <span>{{ rotulo }}</span>
+  </label>
+  {% endfor %}
+</fieldset>
+{% endmacro %}
+
+{% if not sem_menu %}
+<header class="topo">
+  <a class="marca" href="/"><img src="/static/icone.svg" alt="" width="26" height="26">Acervo</a>
+  <nav class="nav-larga" aria-label="Principal">
+    <a href="/" {% if secao == 'galeria' %}aria-current="page"{% endif %}>Galeria</a>
+    <a href="/categorias" {% if secao == 'categorias' %}aria-current="page"{% endif %}>Categorias</a>
+    <a href="/conexoes" {% if secao == 'conexoes' %}aria-current="page"{% endif %}>Conexões</a>
+  </nav>
+  <div class="topo-acoes nav-larga">
+    {{ tema('topo') }}
+    <form method="post" action="/sair"><button class="botao botao-fantasma" type="submit">Sair</button></form>
+  </div>
+  <button class="botao botao-fantasma nav-estreita" type="button" data-abrir-menu aria-haspopup="dialog">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Menu
+  </button>
+</header>
+<dialog class="menu" id="menu" aria-label="Menu">
+  <nav aria-label="Principal">
+    <a href="/" {% if secao == 'galeria' %}aria-current="page"{% endif %}>Galeria</a>
+    <a href="/categorias" {% if secao == 'categorias' %}aria-current="page"{% endif %}>Categorias</a>
+    <a href="/conexoes" {% if secao == 'conexoes' %}aria-current="page"{% endif %}>Conexões</a>
+  </nav>
+  <div class="menu-tema"><span>Tema</span>{{ tema('menu') }}</div>
+  <form method="post" action="/sair"><button class="botao" type="submit">Sair</button></form>
+  <form method="dialog"><button class="botao botao-fantasma" type="submit">Fechar menu</button></form>
+</dialog>
+{% endif %}
+
+<main class="{% block classe_main %}{% endblock %}">
+{% if aviso %}<p class="aviso aviso-{{ aviso.tipo }}" role="status">{{ aviso.texto }}</p>{% endif %}
+{% block conteudo %}{% endblock %}
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script src="/static/app.js" defer></script>
+</body>
+</html>
