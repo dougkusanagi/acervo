@@ -32,7 +32,7 @@ let sugerida; // prévia devolvida pela galeria
 // Ao abrir: lê a página e pede a categoria sugerida. Nada é salvo antes do clique em "Salvar".
 async function prever() {
   const aba = await abaAtual();
-  if (!/^https?:/.test(aba?.url || '')) { el('salvar').hidden = true; return; }
+  if (!/^https?:/.test(aba?.url || '')) { el('salvar-pagina').hidden = true; return; }
   estado('Lendo a página e escolhendo a categoria…');
   item = { url: aba.url, titulo: aba.title || '' };
   try {
@@ -135,7 +135,7 @@ el('abrir').addEventListener('click', async (e) => {
   try { url = new URL(aba?.url || ''); } catch (e) { return; }
   if (url.hostname === 'x.com' && /^\/i\/(history|bookmarks)(\/|$)/.test(url.pathname)) {
     el('importar').hidden = false;
-    el('salvar').hidden = true;
+    el('salvar-pagina').hidden = true;
     return;
   }
   prever();
