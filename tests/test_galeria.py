@@ -193,7 +193,7 @@ def test_criar_categoria_valida_campos(cliente):
     assert "Informe o nome" in cliente.get("/categorias").text
     cliente.post("/categorias", data={"nome": "design", "descricao": "repetida"})
     pagina = cliente.get("/categorias").text
-    assert "Já existe uma categoria" in pagina and '>repetida</textarea>' in pagina  # rascunho preservado
+    assert "Já existe uma categoria" in pagina and ">repetida</textarea>" in pagina  # rascunho preservado
     cliente.post("/categorias", data={"nome": "x" * 41})
     assert "até 40 caracteres" in cliente.get("/categorias").text
     cliente.post("/categorias", data={"nome": "  Culinária  ", "descricao": ""})
