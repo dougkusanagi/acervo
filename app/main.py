@@ -305,6 +305,8 @@ def categorias_pagina(request: Request):
         categorias=categorias,
         maximo=config.MAX_CATEGORIAS,
         rascunho=request.session.pop("rascunho", None) or {},
+        edicao=request.session.pop("edicao", None),
+        pendente_reclassificar=request.session.get("reclassificar", False),
     )
 
 
@@ -335,7 +337,8 @@ def criar_categoria(request: Request, nome: str = Form(""), descricao: str = For
         avisar(request, erro, "erro")
         request.session["rascunho"] = {"nome": nome, "descricao": descricao}
     else:
-        avisar(request, f"Categoria “{nome}” criada. Use “Reclassificar tudo” para aplicá-la aos links já salvos.")
+        request.session["reclassificar"] = True
+        avisar(request, f"Categoria “{nome}” criada.")
     return RedirectResponse("/categorias", status_code=303)
 
 
@@ -347,6 +350,7 @@ def reclassificar(request: Request):
             "UPDATE links SET estado = 'classificar' WHERE categoria_manual = 0 AND estado = 'pronto' AND excluido_em IS NULL"
         ).rowcount
     fundo.acordar()
+    request.session.pop("reclassificar", None)
     avisar(request, f"{n} links voltaram para a fila de classificação. Os que você categorizou à mão não mudam.")
     return RedirectResponse("/categorias", status_code=303)
 
@@ -357,10 +361,17 @@ def editar_categoria(request: Request, cat_id: int, nome: str = Form(""), descri
     nome, descricao = " ".join(nome.split()), " ".join(descricao.split())
     with db.conectar() as con:
         erro = _validar_categoria(con, nome, descricao, ignorar_id=cat_id)
+        antes = con.execute("SELECT nome, descricao FROM categorias WHERE id = ?", (cat_id,)).fetchone()
+        if not antes:
+            erro = "Essa categoria não existe mais."
         if not erro:
             con.execute("UPDATE categorias SET nome = ?, descricao = ? WHERE id = ?", (nome, descricao, cat_id))
+    if erro:
+        request.session["edicao"] = {"id": cat_id, "nome": nome, "descricao": descricao}
+    elif (antes["nome"], antes["descricao"]) != (nome, descricao):
+        request.session["reclassificar"] = True
     avisar(request, erro or f"Categoria “{nome}” atualizada.", "erro" if erro else "ok")
-    return RedirectResponse("/categorias", status_code=303)
+    return RedirectResponse(f"/categorias#cat-{cat_id}", status_code=303)
 
 
 @app.post("/categorias/{cat_id}/excluir")

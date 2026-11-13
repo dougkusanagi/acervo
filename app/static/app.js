@@ -213,3 +213,32 @@ document.querySelectorAll('[data-mostrar]').forEach((b) => b.addEventListener('c
 }));
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+// Categorias: editar no lugar, com foco devolvido ao botão.
+document.querySelectorAll('[data-cat]').forEach((item) => {
+  const ver = item.querySelector('.ver-cat');
+  const form = item.querySelector('form');
+  const editar = item.querySelector('[data-editar]');
+  const abrir = (sim) => {
+    ver.hidden = sim; form.hidden = !sim; editar.setAttribute('aria-expanded', String(sim));
+    if (sim) form.querySelector('input').focus(); else { form.reset(); editar.focus(); }
+  };
+  editar.addEventListener('click', () => abrir(true));
+  item.querySelector('[data-cancelar]').addEventListener('click', () => abrir(false));
+  form.addEventListener('keydown', (e) => { if (e.key === 'Escape') abrir(false); });
+});
+
+// Contador de caracteres para campos com limite.
+document.querySelectorAll('[data-contador]').forEach((campo) => {
+  const nota = document.createElement('span');
+  nota.className = 'contador';
+  nota.setAttribute('aria-live', 'polite');
+  campo.after(nota);
+  const atualizar = () => {
+    const resta = campo.maxLength - campo.value.length;
+    nota.textContent = resta <= 40 ? `Restam ${resta} caracteres` : '';
+  };
+  campo.addEventListener('input', atualizar);
+  campo.form?.addEventListener('reset', () => setTimeout(atualizar));
+  atualizar();
+});
