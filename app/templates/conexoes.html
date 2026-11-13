@@ -4,7 +4,9 @@
 {% block classe_main %}estreito{% endblock %}
 {% block conteudo %}
 <h1>Conexões</h1>
+<p class="apoio">Ligue a extensão do navegador e o celular à sua galeria.</p>
 
+<section class="painel secao">
 <h2>Extensão do navegador</h2>
 <p class="apoio">A extensão salva a página aberta, importa os itens salvos do X e, quando você salva um post no X, oferece guardá-lo aqui também. Antes de salvar, ela mostra a categoria sugerida para você trocar. Ela funciona no Chrome, no Brave e no Edge.</p>
 <ol class="passos">
@@ -20,6 +22,9 @@
   <button class="botao botao-perigo" type="submit" data-confirmar="Gerar um novo token? A extensão para de funcionar até você colar o novo token nas opções dela.">Gerar novo token</button>
 </form>
 
+</section>
+
+<section class="painel secao">
 <h2>Importar os itens salvos do X</h2>
 <ol class="passos">
   <li>No navegador em que você usa o X, abra <a href="https://x.com/i/history" target="_blank" rel="noopener noreferrer">x.com/i/history</a>.</li>
@@ -28,6 +33,9 @@
 </ol>
 <p class="apoio">A importação em segundo plano é experimental: usa as consultas dos itens salvos da sua sessão, sem API paga. Ela salva o progresso e pausa quando o X limita ou recusa a leitura. Ainda falta validar numa conta real. Após reiniciar o navegador, recarregue os itens salvos do X para reconectar e retomar. Os posts já importados não são duplicados. A alternativa por rolagem fica em “Outras opções de importação” na extensão e precisa da aba visível.</p>
 
+</section>
+
+<section class="painel secao">
 <h2>Celular</h2>
 {% if https %}
 <ol class="passos">
@@ -38,4 +46,5 @@
 {% else %}
 <p class="aviso aviso-info">Para instalar a galeria no celular e usar o menu Compartilhar, ela precisa ser aberta por um endereço <strong>https</strong>. Você está em <code>{{ base }}</code>. O README explica as opções de acesso.</p>
 {% endif %}
+</section>
 {% endblock %}
