@@ -193,7 +193,7 @@ def test_criar_categoria_valida_campos(cliente):
     assert "Informe o nome" in cliente.get("/categorias").text
     cliente.post("/categorias", data={"nome": "design", "descricao": "repetida"})
     pagina = cliente.get("/categorias").text
-    assert "Já existe uma categoria" in pagina and 'value="repetida"' in pagina  # rascunho preservado
+    assert "Já existe uma categoria" in pagina and '>repetida</textarea>' in pagina  # rascunho preservado
     cliente.post("/categorias", data={"nome": "x" * 41})
     assert "até 40 caracteres" in cliente.get("/categorias").text
     cliente.post("/categorias", data={"nome": "  Culinária  ", "descricao": ""})
@@ -216,6 +216,26 @@ def test_editar_categoria(cliente):
     cliente.post(f"/categorias/{cat}", data={"nome": "Humor", "descricao": ""})  # mesmo nome, descrição limpa
     cliente.post(f"/categorias/{cat}", data={"nome": "Memes", "descricao": "piadas"})
     assert "Memes" in nomes() and "Humor" not in nomes()
+
+
+def test_editar_categoria_com_erro_mantem_o_rascunho_aberto(cliente):
+    cat = db.conectar().execute("SELECT id FROM categorias WHERE nome = 'Humor'").fetchone()["id"]
+    cliente.post(f"/categorias/{cat}", data={"nome": "Design", "descricao": "rascunho meu"})
+    pagina = cliente.get("/categorias").text
+    assert ">rascunho meu</textarea>" in pagina and f'id="erro-{cat}"' in pagina
+    assert "rascunho meu" not in cliente.get("/categorias").text  # some depois de exibido
+
+
+def test_aviso_de_reclassificar_aparece_apos_mudanca_e_some_ao_reclassificar(cliente):
+    cat = db.conectar().execute("SELECT id, descricao FROM categorias WHERE nome = 'Humor'").fetchone()
+    cliente.post(f"/categorias/{cat['id']}", data={"nome": "Humor", "descricao": cat["descricao"]})
+    assert "As categorias mudaram" not in cliente.get("/categorias").text  # nada mudou
+    cliente.post(f"/categorias/{cat['id']}", data={"nome": "Memes", "descricao": cat["descricao"]})
+    assert "As categorias mudaram" in cliente.get("/categorias").text
+    cliente.post("/categorias/reclassificar")
+    assert "As categorias mudaram" not in cliente.get("/categorias").text
+    cliente.post("/categorias", data={"nome": "Culinária"})
+    assert "As categorias mudaram" in cliente.get("/categorias").text
 
 
 def test_excluir_categoria_devolve_links_para_a_fila(cliente, api):
