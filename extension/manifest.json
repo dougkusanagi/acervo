@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Acervo",
   "description": "Salva a página aberta na sua galeria Acervo e importa os itens salvos do X.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "permissions": [
     "storage",
     "activeTab",
