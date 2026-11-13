@@ -448,3 +448,8 @@ def test_consulta_posts_conhecidos_exige_token_e_inclui_removidos(anonimo, api):
         {"url": "https://x.com/a/status/1", "removido": False},
         {"url": "https://x.com/a/status/2", "removido": True},
     ]
+
+
+def test_css_e_js_levam_a_versao_no_endereco(cliente):
+    pagina = cliente.get("/categorias").text
+    assert "/static/app.css?v=" in pagina and "/static/app.js?v=" in pagina
