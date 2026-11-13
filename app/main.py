@@ -37,6 +37,14 @@ def _data(iso: str | None) -> str:
 modelos.env.filters["data"] = _data
 
 
+def _estatico(nome: str) -> str:
+    """Endereço com a versão do arquivo, para o navegador não usar uma cópia antiga após mudanças."""
+    return f"/static/{nome}?v={int((PASTA / 'static' / nome).stat().st_mtime)}"
+
+
+modelos.env.globals["estatico"] = _estatico
+
+
 @asynccontextmanager
 async def ciclo(app: FastAPI):
     if config.fundo_ativo():
