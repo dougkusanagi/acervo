@@ -1,0 +1,59 @@
+package br.com.acervo.app.x
+
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import br.com.acervo.app.data.BancoLocal
+import br.com.acervo.app.data.CloudflareD1Client
+import br.com.acervo.app.data.Preferencias
+import java.util.concurrent.TimeUnit
+
+class SyncWorker(
+    appContext: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(appContext, params) {
+
+    override suspend fun doWork(): Result {
+        val prefs = Preferencias(applicationContext)
+        val contaId = prefs.contaAtivaId ?: return Result.success()
+        val banco = BancoLocal(applicationContext)
+
+        if (prefs.syncAutomaticaX && prefs.lerSessaoX() != null) {
+            ImportadorX.importar(contaId, banco, prefs, maxPaginas = 3)
+        }
+
+        val cfg = prefs.lerConfigNuvem()
+        if (cfg.ativo) {
+            try {
+                CloudflareD1Client(cfg).sincronizarConta(contaId, banco, prefs)
+            } catch (_: Exception) {
+                return Result.retry()
+            }
+        }
+        return Result.success()
+    }
+
+    companion object {
+        private const val NOME_TRABALHO = "acervo_sync_periodico"
+
+        fun agendar(context: Context, ativo: Boolean) {
+            val wm = WorkManager.getInstance(context)
+            if (!ativo) {
+                wm.cancelUniqueWork(NOME_TRABALHO)
+                return
+            }
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
+            val req = PeriodicWorkRequestBuilder<SyncWorker>(6, TimeUnit.HOURS)
+                .setConstraints(constraints)
+                .build()
+            wm.enqueueUniquePeriodicWork(NOME_TRABALHO, ExistingPeriodicWorkPolicy.UPDATE, req)
+        }
+    }
+}

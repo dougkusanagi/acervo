@@ -1,0 +1,1 @@
+- Adicionado: suporte a contas multi-usuário (e-mail e senha) e sincronização bidirecional de contas, categorias e links com Cloudflare D1 via API REST.

@@ -1,0 +1,1 @@
+- Adicionado: aplicativo Android nativo em `android/` (Kotlin + Jetpack Compose) com dashboard, busca, categorias, menu Compartilhar, sincronização com Cloudflare D1 e importação dos itens salvos do X.com via WebView e WorkManager.

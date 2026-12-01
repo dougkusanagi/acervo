@@ -4,7 +4,24 @@
 {% block classe_main %}estreito{% endblock %}
 {% block conteudo %}
 <h1>Conexões</h1>
-<p class="apoio">Ligue a extensão do navegador e o celular à sua galeria.</p>
+<p class="apoio">Ligue a extensão do navegador, o celular e a sincronização na nuvem à sua conta (<strong>{{ conta_email }}</strong>).</p>
+
+<section class="painel secao">
+<h2>Sincronização na nuvem (Cloudflare D1)</h2>
+{% if d1_ativo %}
+<p class="apoio">Sincroniza sua conta, categorias e links entre dispositivos usando o banco Cloudflare D1 configurado no servidor.</p>
+{% if ultima_sync %}
+<p class="apoio">Última sincronização: <strong>{{ ultima_sync | data_hora }}</strong>.</p>
+{% else %}
+<p class="apoio">Esta conta ainda não foi sincronizada neste dispositivo.</p>
+{% endif %}
+<form method="post" action="/conexoes/sincronizar" data-envio>
+  <button class="botao botao-principal" type="submit">Sincronizar agora</button>
+</form>
+{% else %}
+<p class="aviso aviso-info">A sincronização com o Cloudflare D1 ainda não está ativa. Defina <code>CLOUDFLARE_ACCOUNT_ID</code>, <code>CLOUDFLARE_D1_DATABASE_ID</code> e <code>CLOUDFLARE_API_TOKEN</code> no arquivo <code>.env</code>.</p>
+{% endif %}
+</section>
 
 <section class="painel secao">
 <h2>Extensão do navegador</h2>

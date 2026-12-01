@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% set sem_menu = true %}
+{% block titulo %}Criar conta · Acervo{% endblock %}
+{% block classe_main %}centro{% endblock %}
+{% block conteudo %}
+<form class="cartao-form" method="post" action="/criar-conta">
+  <h1><img src="/static/icone.svg" alt="" width="36" height="36">Criar conta</h1>
+  <p class="apoio">Crie sua conta para guardar e sincronizar seus links e categorias.</p>
+  <input type="hidden" name="voltar" value="{{ voltar }}">
+  <label for="email">E-mail</label>
+  <input id="email" name="email" type="email" autocomplete="email" required value="{{ email or '' }}" placeholder="voce@exemplo.com" autofocus>
+  <label for="senha">Senha</label>
+  <input id="senha" name="senha" type="password" autocomplete="new-password" minlength="8" required>
+  <label for="confirmar_senha">Confirmar senha</label>
+  <input id="confirmar_senha" name="confirmar_senha" type="password" autocomplete="new-password" minlength="8" required
+         {% if erro %}aria-invalid="true" aria-describedby="erro-conta"{% endif %}>
+  {% if erro %}<p class="erro-campo" id="erro-conta">{{ erro }}</p>{% endif %}
+  <button class="botao botao-principal" type="submit">Criar conta</button>
+  <p class="apoio">Já tem conta? <a href="/entrar?voltar={{ voltar | urlencode }}">Entrar</a></p>
+</form>
+{% endblock %}

@@ -17,7 +17,8 @@ def banco_limpo():
     with db.conectar() as con:
         con.execute("DELETE FROM links")
         con.execute("DELETE FROM categorias")
-        con.executemany("INSERT INTO categorias (nome, descricao) VALUES (?, ?)", db.CATEGORIAS_PADRAO)
+        con.execute("DELETE FROM contas")
+        db.garantir_conta_padrao(con)
     main._falhas.clear()
     main.fundo.erro = ""
 
@@ -36,4 +37,6 @@ def cliente(anonimo):
 
 @pytest.fixture
 def api():
-    return {"Authorization": f"Bearer {db.ler_config('token')}"}
+    with db.conectar() as con:
+        conta = db.garantir_conta_padrao(con)
+    return {"Authorization": f"Bearer {conta['token']}"}

@@ -408,7 +408,7 @@ def test_compartilhar_sem_previa_vai_para_a_fila(cliente):
     assert links()[0]["estado"] == "novo" and links()[0]["categoria_id"] is None
 
 
-def test_previa_segue_quando_o_modelo_falha(cliente, monkeypatch):
+def test_previa_segue_quando_o_modelo_falha(cliente, api, monkeypatch):
     class Quebrado:
         def classificar(self, texto, categorias):
             raise RuntimeError("sem GPU")
@@ -417,7 +417,7 @@ def test_previa_segue_quando_o_modelo_falha(cliente, monkeypatch):
     p = cliente.post(
         "/api/previa",
         json={"url": "https://x.com/a/status/1", "texto": "oi"},
-        headers={"Authorization": f"Bearer {db.ler_config('token')}"},
+        headers=api,
     ).json()
     assert p["categoria_id"] is None and "Escolha uma abaixo" in p["aviso"] and "sem GPU" not in str(p)
 
@@ -438,8 +438,9 @@ def test_extensao_salva_sugestao_nao_confirmada_com_confianca(anonimo, api):
 def test_consulta_posts_conhecidos_exige_token_e_inclui_removidos(anonimo, api):
     assert anonimo.post("/api/x/conhecidos").status_code == 401
     with db.conectar() as con:
+        conta_id = db.garantir_conta_padrao(con)["id"]
         for url in ("https://x.com/a/status/1", "https://x.com/a/status/2", "https://example.com/"):
-            db.salvar_link(con, {"url": url}, "x_salvos", restaurar=False)
+            db.salvar_link(con, {"url": url}, "x_salvos", restaurar=False, conta_id=conta_id)
         con.execute("UPDATE links SET excluido_em = ? WHERE url = ?", (db.agora(), "https://x.com/a/status/2"))
     r = anonimo.post("/api/x/conhecidos", headers=api)
     assert r.status_code == 200

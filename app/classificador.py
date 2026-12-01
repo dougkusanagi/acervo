@@ -42,7 +42,7 @@ def texto_para_classificar(link) -> str:
     return "\n".join(p for p in partes if p)[:2000]
 
 
-def previa(item: dict, classificador, buscar=metadata.buscar) -> dict:
+def previa(item: dict, classificador, buscar=metadata.buscar, conta_id: str | None = None) -> dict:
     """Lê a página (se preciso) e sugere a categoria, sem salvar nada."""
     url = db.normalizar_url(item.get("url", ""))
     if not url:
@@ -59,8 +59,17 @@ def previa(item: dict, classificador, buscar=metadata.buscar) -> dict:
             log.exception("Falha ao buscar %s", url)
             aviso = "Não foi possível ler o conteúdo desta página."
     with db.conectar() as con:
-        existente = con.execute("SELECT 1 FROM links WHERE url = ? AND excluido_em IS NULL", (url,)).fetchone()
-        categorias = con.execute("SELECT id, nome, descricao FROM categorias ORDER BY nome").fetchall()
+        cid = conta_id
+        if not cid:
+            primeira = con.execute("SELECT id FROM contas ORDER BY criado_em LIMIT 1").fetchone()
+            cid = primeira["id"] if primeira else ""
+        existente = con.execute(
+            "SELECT 1 FROM links WHERE conta_id = ? AND url = ? AND excluido_em IS NULL", (cid, url)
+        ).fetchone()
+        categorias = con.execute(
+            "SELECT id, nome, descricao FROM categorias WHERE conta_id = ? AND excluido_em IS NULL ORDER BY nome",
+            (cid,),
+        ).fetchall()
     categoria_id, confianca = None, None
     if not existente and len(categorias) >= 2 and (dados["titulo"] or dados["texto"]):
         link = dados | {"dominio": db.dominio(url)}
@@ -137,7 +146,7 @@ class Fundo:
             with db.conectar() as con:
                 con.execute(
                     "UPDATE links SET titulo = ?, texto = ?, autor = ?, imagem = ?, publicado_em = ?,"
-                    " aviso = ?, estado = 'classificar' WHERE id = ?",
+                    " aviso = ?, estado = 'classificar', atualizado_em = ? WHERE id = ?",
                     (
                         (m.get("titulo") or "")[:300],
                         (m.get("texto") or "")[:8000],
@@ -145,6 +154,7 @@ class Fundo:
                         (m.get("imagem") or "")[:2000],
                         m.get("publicado_em"),
                         aviso,
+                        db.agora(),
                         link["id"],
                     ),
                 )
@@ -153,12 +163,18 @@ class Fundo:
             fila = con.execute(
                 "SELECT * FROM links WHERE estado = 'classificar' AND excluido_em IS NULL LIMIT ?", (lote,)
             ).fetchall()
-            categorias = con.execute("SELECT id, nome, descricao FROM categorias").fetchall()
+            todas_categorias = con.execute(
+                "SELECT id, conta_id, nome, descricao FROM categorias WHERE excluido_em IS NULL"
+            ).fetchall()
         if not fila:
             return fez
-        por_nome = {c["nome"]: c["id"] for c in categorias}
-        criterios = {c["nome"]: c["descricao"] or c["nome"] for c in categorias}
+        cats_por_conta: dict[str, list] = {}
+        for cat in todas_categorias:
+            cats_por_conta.setdefault(cat["conta_id"], []).append(cat)
         for link in fila:
+            categorias = cats_por_conta.get(link["conta_id"], [])
+            por_nome = {c["nome"]: c["id"] for c in categorias}
+            criterios = {c["nome"]: c["descricao"] or c["nome"] for c in categorias}
             if link["categoria_manual"]:
                 resultado = (link["categoria_id"], link["confianca"])  # a escolha do usuário é mantida
             elif len(criterios) < 2 or not (link["titulo"] or link["texto"]):
@@ -175,7 +191,8 @@ class Fundo:
                     return False
             with db.conectar() as con:
                 con.execute(
-                    "UPDATE links SET categoria_id = ?, confianca = ?, estado = 'pronto' WHERE id = ? AND estado = 'classificar'",
-                    (*resultado, link["id"]),
+                    "UPDATE links SET categoria_id = ?, confianca = ?, estado = 'pronto', atualizado_em = ?"
+                    " WHERE id = ? AND estado = 'classificar'",
+                    (*resultado, db.agora(), link["id"]),
                 )
         return True

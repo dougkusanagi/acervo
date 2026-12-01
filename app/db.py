@@ -1,21 +1,41 @@
-"""Banco SQLite: esquema e consultas."""
+"""Banco SQLite: esquema, contas multi-usuário e consultas."""
 
+import hashlib
+import hmac
 import secrets
 import sqlite3
+import uuid
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from . import config
 
 ESQUEMA = """
+CREATE TABLE IF NOT EXISTS contas (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    senha_hash TEXT NOT NULL,
+    token TEXT NOT NULL UNIQUE,
+    criado_em TEXT NOT NULL,
+    atualizado_em TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS categorias (
     id INTEGER PRIMARY KEY,
-    nome TEXT NOT NULL UNIQUE COLLATE NOCASE,
-    descricao TEXT NOT NULL DEFAULT ''
+    conta_id TEXT NOT NULL REFERENCES contas(id) ON DELETE CASCADE,
+    uid TEXT NOT NULL,
+    nome TEXT NOT NULL COLLATE NOCASE,
+    descricao TEXT NOT NULL DEFAULT '',
+    atualizado_em TEXT NOT NULL,
+    excluido_em TEXT,
+    UNIQUE(conta_id, uid)
 );
+CREATE UNIQUE INDEX IF NOT EXISTS categorias_conta_nome_ativas
+    ON categorias(conta_id, nome) WHERE excluido_em IS NULL;
+CREATE INDEX IF NOT EXISTS categorias_conta ON categorias(conta_id);
 CREATE TABLE IF NOT EXISTS links (
     id INTEGER PRIMARY KEY,
-    url TEXT NOT NULL UNIQUE,
+    conta_id TEXT NOT NULL REFERENCES contas(id) ON DELETE CASCADE,
+    url TEXT NOT NULL,
     dominio TEXT NOT NULL,
     titulo TEXT NOT NULL DEFAULT '',
     texto TEXT NOT NULL DEFAULT '',
@@ -24,14 +44,17 @@ CREATE TABLE IF NOT EXISTS links (
     origem TEXT NOT NULL,
     publicado_em TEXT,
     criado_em TEXT NOT NULL,
+    atualizado_em TEXT NOT NULL,
     excluido_em TEXT,
     -- novo: falta buscar metadados; classificar: falta categorizar; pronto
     estado TEXT NOT NULL DEFAULT 'novo',
     aviso TEXT NOT NULL DEFAULT '',
     categoria_id INTEGER REFERENCES categorias(id) ON DELETE SET NULL,
     confianca REAL,
-    categoria_manual INTEGER NOT NULL DEFAULT 0
+    categoria_manual INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(conta_id, url)
 );
+CREATE INDEX IF NOT EXISTS links_conta ON links(conta_id);
 CREATE INDEX IF NOT EXISTS links_estado ON links(estado);
 CREATE INDEX IF NOT EXISTS links_categoria ON links(categoria_id);
 CREATE TABLE IF NOT EXISTS config (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
@@ -57,10 +80,36 @@ ORIGENS = {
 
 # Parâmetros de rastreamento removidos antes de guardar a URL.
 _RASTREIO = ("utm_", "fbclid", "gclid", "igshid", "mc_cid", "mc_eid", "ref_src", "ref_url")
+_PBKDF2_ITERACOES = 200_000
 
 
 def agora(menos_segundos: int = 0) -> str:
     return (datetime.now(UTC) - timedelta(seconds=menos_segundos)).isoformat(timespec="seconds")
+
+
+def novo_uid() -> str:
+    return str(uuid.uuid4())
+
+
+def normalizar_email(email: str) -> str:
+    return (email or "").strip().lower()
+
+
+def hash_senha(senha: str) -> str:
+    salt = secrets.token_hex(16)
+    derivada = hashlib.pbkdf2_hmac("sha256", senha.encode("utf-8"), salt.encode("ascii"), _PBKDF2_ITERACOES).hex()
+    return f"pbkdf2_sha256${_PBKDF2_ITERACOES}${salt}${derivada}"
+
+
+def verificar_senha(senha: str, armazenado: str) -> bool:
+    try:
+        alg, iteracoes, salt, esperado = armazenado.split("$", 3)
+        if alg != "pbkdf2_sha256":
+            return False
+        atual = hashlib.pbkdf2_hmac("sha256", senha.encode("utf-8"), salt.encode("ascii"), int(iteracoes)).hex()
+        return hmac.compare_digest(atual, esperado)
+    except (ValueError, TypeError):
+        return False
 
 
 def conectar() -> sqlite3.Connection:
@@ -73,24 +122,166 @@ def conectar() -> sqlite3.Connection:
     return con
 
 
+def _colunas(con: sqlite3.Connection, tabela: str) -> set[str]:
+    return {row["name"] for row in con.execute(f"PRAGMA table_info({tabela})").fetchall()}
+
+
+def _migrar_legado(con: sqlite3.Connection) -> None:
+    """Migra bancos antigos (sem tabela contas / sem conta_id) preservando os dados existentes."""
+    tabelas = {row["name"] for row in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+    if "categorias" not in tabelas or "conta_id" in _colunas(con, "categorias"):
+        return
+
+    agora_iso = agora()
+    con.execute("PRAGMA foreign_keys = OFF")
+    con.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS contas (
+            id TEXT PRIMARY KEY,
+            email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            senha_hash TEXT NOT NULL,
+            token TEXT NOT NULL UNIQUE,
+            criado_em TEXT NOT NULL,
+            atualizado_em TEXT NOT NULL
+        );
+        """
+    )
+    token_row = (
+        con.execute("SELECT valor FROM config WHERE chave = 'token'").fetchone() if "config" in tabelas else None
+    )
+    token_atual = token_row["valor"] if token_row else secrets.token_urlsafe(32)
+    conta_id = novo_uid()
+    senha_base = config.senha() or secrets.token_urlsafe(24)
+    con.execute(
+        "INSERT INTO contas (id, email, senha_hash, token, criado_em, atualizado_em) VALUES (?, ?, ?, ?, ?, ?)",
+        (conta_id, config.email_padrao(), hash_senha(senha_base), token_atual, agora_iso, agora_iso),
+    )
+
+    con.execute("ALTER TABLE categorias RENAME TO categorias_legado")
+    con.execute("ALTER TABLE links RENAME TO links_legado")
+    con.executescript(ESQUEMA)
+
+    for cat in con.execute("SELECT id, nome, descricao FROM categorias_legado").fetchall():
+        con.execute(
+            "INSERT INTO categorias (id, conta_id, uid, nome, descricao, atualizado_em, excluido_em)"
+            " VALUES (?, ?, ?, ?, ?, ?, NULL)",
+            (cat["id"], conta_id, novo_uid(), cat["nome"], cat["descricao"], agora_iso),
+        )
+    for link in con.execute("SELECT * FROM links_legado").fetchall():
+        con.execute(
+            "INSERT INTO links (id, conta_id, url, dominio, titulo, texto, autor, imagem, origem, publicado_em,"
+            " criado_em, atualizado_em, excluido_em, estado, aviso, categoria_id, confianca, categoria_manual)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                link["id"],
+                conta_id,
+                link["url"],
+                link["dominio"],
+                link["titulo"],
+                link["texto"],
+                link["autor"],
+                link["imagem"],
+                link["origem"],
+                link["publicado_em"],
+                link["criado_em"],
+                link["excluido_em"] or link["criado_em"] or agora_iso,
+                link["excluido_em"],
+                link["estado"],
+                link["aviso"],
+                link["categoria_id"],
+                link["confianca"],
+                link["categoria_manual"],
+            ),
+        )
+    con.execute("DROP TABLE links_legado")
+    con.execute("DROP TABLE categorias_legado")
+    con.execute("PRAGMA foreign_keys = ON")
+
+
+def criar_categorias_padrao(con: sqlite3.Connection, conta_id: str) -> None:
+    agora_iso = agora()
+    con.executemany(
+        "INSERT INTO categorias (conta_id, uid, nome, descricao, atualizado_em, excluido_em)"
+        " VALUES (?, ?, ?, ?, ?, NULL)",
+        [(conta_id, novo_uid(), nome, desc, agora_iso) for nome, desc in CATEGORIAS_PADRAO],
+    )
+
+
+def criar_conta(
+    con: sqlite3.Connection,
+    email: str,
+    senha: str | None = None,
+    *,
+    senha_hash: str | None = None,
+    conta_id: str | None = None,
+    token: str | None = None,
+    com_categorias_padrao: bool = True,
+) -> dict:
+    email_norm = normalizar_email(email)
+    agora_iso = agora()
+    cid = conta_id or novo_uid()
+    tok = token or secrets.token_urlsafe(32)
+    shash = senha_hash or hash_senha(senha or "")
+    con.execute(
+        "INSERT INTO contas (id, email, senha_hash, token, criado_em, atualizado_em) VALUES (?, ?, ?, ?, ?, ?)",
+        (cid, email_norm, shash, tok, agora_iso, agora_iso),
+    )
+    if com_categorias_padrao:
+        criar_categorias_padrao(con, cid)
+    return dict(con.execute("SELECT * FROM contas WHERE id = ?", (cid,)).fetchone())
+
+
+def buscar_conta_por_id(con: sqlite3.Connection, conta_id: str):
+    return con.execute("SELECT * FROM contas WHERE id = ?", (conta_id,)).fetchone()
+
+
+def buscar_conta_por_email(con: sqlite3.Connection, email: str):
+    return con.execute("SELECT * FROM contas WHERE email = ?", (normalizar_email(email),)).fetchone()
+
+
+def buscar_conta_por_token(con: sqlite3.Connection, token: str):
+    if not token:
+        return None
+    return con.execute("SELECT * FROM contas WHERE token = ?", (token,)).fetchone()
+
+
+def garantir_conta_padrao(con: sqlite3.Connection) -> dict | None:
+    """Garante uma conta inicial quando GALERIA_SENHA está definida e não há contas ainda."""
+    existente = con.execute("SELECT * FROM contas ORDER BY criado_em LIMIT 1").fetchone()
+    if existente:
+        return dict(existente)
+    if not config.senha():
+        return None
+    return criar_conta(con, config.email_padrao(), config.senha())
+
+
 def iniciar() -> None:
     with conectar() as con:
+        _migrar_legado(con)
         con.executescript(ESQUEMA)
-        if not con.execute("SELECT 1 FROM categorias LIMIT 1").fetchone():
-            con.executemany("INSERT INTO categorias (nome, descricao) VALUES (?, ?)", CATEGORIAS_PADRAO)
         for chave in ("token", "segredo_sessao"):
             con.execute("INSERT OR IGNORE INTO config (chave, valor) VALUES (?, ?)", (chave, secrets.token_urlsafe(32)))
+        garantir_conta_padrao(con)
 
 
-def ler_config(chave: str) -> str:
+def ler_config(chave: str, padrao: str = "") -> str:
     with conectar() as con:
-        return con.execute("SELECT valor FROM config WHERE chave = ?", (chave,)).fetchone()["valor"]
+        row = con.execute("SELECT valor FROM config WHERE chave = ?", (chave,)).fetchone()
+        return row["valor"] if row else padrao
 
 
-def novo_token() -> str:
+def salvar_config(chave: str, valor: str) -> None:
+    with conectar() as con:
+        con.execute("INSERT OR REPLACE INTO config (chave, valor) VALUES (?, ?)", (chave, valor))
+
+
+def novo_token(conta_id: str | None = None) -> str:
     token = secrets.token_urlsafe(32)
     with conectar() as con:
-        con.execute("UPDATE config SET valor = ? WHERE chave = 'token'", (token,))
+        if conta_id:
+            con.execute("UPDATE contas SET token = ?, atualizado_em = ? WHERE id = ?", (token, agora(), conta_id))
+        else:
+            con.execute("UPDATE config SET valor = ? WHERE chave = 'token'", (token,))
     return token
 
 
@@ -127,8 +318,10 @@ def dominio(url: str) -> str:
     return host.removeprefix("www.")
 
 
-def salvar_link(con: sqlite3.Connection, dados: dict, origem: str, restaurar: bool) -> tuple[int | None, str]:
-    """Insere um link. Devolve (id, resultado): criado, existente, restaurado, ignorado ou invalido.
+def salvar_link(
+    con: sqlite3.Connection, dados: dict, origem: str, restaurar: bool, conta_id: str
+) -> tuple[int | None, str]:
+    """Insere um link para `conta_id`. Devolve (id, resultado): criado, existente, restaurado, ignorado ou invalido.
 
     `restaurar` traz de volta um link excluído (pedido direto do usuário). A importação
     em lote não restaura: quem excluiu um item salvo não quer vê-lo de novo.
@@ -136,13 +329,13 @@ def salvar_link(con: sqlite3.Connection, dados: dict, origem: str, restaurar: bo
     url = normalizar_url(dados.get("url", ""))
     if not url:
         return None, "invalido"
-    atual = con.execute("SELECT id, excluido_em FROM links WHERE url = ?", (url,)).fetchone()
+    atual = con.execute("SELECT id, excluido_em FROM links WHERE conta_id = ? AND url = ?", (conta_id, url)).fetchone()
     if atual:
         if not atual["excluido_em"]:
             return atual["id"], "existente"
         if not restaurar:
             return atual["id"], "ignorado"
-        con.execute("UPDATE links SET excluido_em = NULL WHERE id = ?", (atual["id"],))
+        con.execute("UPDATE links SET excluido_em = NULL, atualizado_em = ? WHERE id = ?", (agora(), atual["id"]))
         return atual["id"], "restaurado"
 
     def campo(nome: str, limite: int) -> str:
@@ -159,17 +352,27 @@ def salvar_link(con: sqlite3.Connection, dados: dict, origem: str, restaurar: bo
         # Categoria já escolhida na prévia: o link entra pronto.
         estado = "pronto"
         escolhida = str(dados["categoria_id"] or "")
-        if escolhida.isdigit() and con.execute("SELECT 1 FROM categorias WHERE id = ?", (int(escolhida),)).fetchone():
+        if (
+            escolhida.isdigit()
+            and con.execute(
+                "SELECT 1 FROM categorias WHERE id = ? AND conta_id = ? AND excluido_em IS NULL",
+                (int(escolhida), conta_id),
+            ).fetchone()
+        ):
             categoria_id = int(escolhida)
         manual = 1 if dados.get("confirmado") else 0
         try:
             confianca = None if manual or categoria_id is None else min(1.0, max(0.0, float(dados.get("confianca"))))
         except (TypeError, ValueError):
             confianca = None
+    criado_em = agora(_ordem(dados))
+    atualizado_em = agora()
     cur = con.execute(
-        "INSERT INTO links (url, dominio, titulo, texto, autor, imagem, origem, publicado_em, criado_em, estado,"
-        " aviso, categoria_id, confianca, categoria_manual) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO links (conta_id, url, dominio, titulo, texto, autor, imagem, origem, publicado_em, criado_em,"
+        " atualizado_em, estado, aviso, categoria_id, confianca, categoria_manual)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
+            conta_id,
             url,
             dominio(url),
             titulo,
@@ -178,7 +381,8 @@ def salvar_link(con: sqlite3.Connection, dados: dict, origem: str, restaurar: bo
             imagem,
             origem,
             campo("publicado_em", 40) or None,
-            agora(_ordem(dados)),
+            criado_em,
+            atualizado_em,
             estado,
             campo("aviso", 300),
             categoria_id,
@@ -197,8 +401,8 @@ def _ordem(dados: dict) -> int:
         return 0
 
 
-def filtro_sql(q: str, categoria: str, revisar: bool) -> tuple[str, list]:
-    onde, args = ["l.excluido_em IS NULL"], []
+def filtro_sql(conta_id: str, q: str, categoria: str, revisar: bool) -> tuple[str, list]:
+    onde, args = ["l.conta_id = ?", "l.excluido_em IS NULL"], [conta_id]
     if q:
         onde.append("(l.titulo LIKE ? OR l.texto LIKE ? OR l.autor LIKE ? OR l.url LIKE ?)")
         args += [f"%{q}%"] * 4
@@ -213,5 +417,7 @@ def filtro_sql(q: str, categoria: str, revisar: bool) -> tuple[str, list]:
     return " AND ".join(onde), args
 
 
-def pendentes(con: sqlite3.Connection) -> int:
-    return con.execute("SELECT COUNT(*) FROM links WHERE estado != 'pronto' AND excluido_em IS NULL").fetchone()[0]
+def pendentes(con: sqlite3.Connection, conta_id: str) -> int:
+    return con.execute(
+        "SELECT COUNT(*) FROM links WHERE conta_id = ? AND estado != 'pronto' AND excluido_em IS NULL", (conta_id,)
+    ).fetchone()[0]

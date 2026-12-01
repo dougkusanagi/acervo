@@ -69,8 +69,12 @@ O menu Compartilhar e a instalação como app exigem um endereço **https** que 
 | `GALERIA_LIMITE_REVISAO` | não | Confiança abaixo da qual o link vai para "A revisar". Padrão `0.85`. |
 | `GALERIA_FUSO` | não | Fuso das datas. Padrão `America/Sao_Paulo`. |
 | `GALERIA_SEM_FUNDO` | não | `1` desliga a busca de metadados e a classificação (testes e demonstração). |
+| `GALERIA_EMAIL` | não | E-mail da conta padrão criada automaticamente com `GALERIA_SENHA`. Padrão `local@acervo.local`. |
+| `CLOUDFLARE_ACCOUNT_ID` | não | ID da conta Cloudflare para sincronização com D1. |
+| `CLOUDFLARE_D1_DATABASE_ID` | não | ID do banco Cloudflare D1 (ex.: `acervo-sync`). |
+| `CLOUDFLARE_API_TOKEN` | não | Token de API da Cloudflare com permissão `D1:Edit`. |
 
-Não há cadastro de usuários. O token da extensão é gerado na primeira execução e fica na página Conexões.
+Cada conta tem seu próprio e-mail, senha, links, categorias e token de extensão (na página **Conexões**). Quando as três variáveis `CLOUDFLARE_*` estão definidas, o botão **Sincronizar agora** em **Conexões** sincroniza a conta bidirecionalmente com o Cloudflare D1, e o login em um novo dispositivo importa automaticamente a conta e seus dados do D1. Para aplicar o esquema no D1 manualmente: `bunx wrangler d1 execute acervo-sync --remote --file=db/d1_schema.sql`.
 
 ## Como testar
 
@@ -85,9 +89,21 @@ Os testes não carregam o modelo nem acessam a rede.
 ## Estrutura
 
 - `app/` — servidor: rotas (`main.py`), banco (`db.py`), metadados (`metadata.py`), classificação e fila (`classificador.py`), páginas e arquivos estáticos.
+- `android/` — aplicativo Android nativo (Kotlin + Jetpack Compose) com dashboard, categorias, Share Intent, sincronização com Cloudflare D1 e importação automática dos itens salvos do X.
 - `extension/` — extensão do navegador.
 - `scripts/` — iniciar, validar e criar dados de demonstração.
 - `tests/` — testes.
+
+### App Android (`android/`)
+
+Para rodar testes unitários e gerar o APK de depuração:
+
+```sh
+cd android
+./gradlew testDebugUnitTest assembleDebug
+```
+
+O APK é gerado em `android/app/build/outputs/apk/debug/app-debug.apk`. Se `.env` tiver as variáveis `CLOUDFLARE_*` preenchidas, elas são usadas como padrão inicial na configuração do app (também editáveis na aba **Conexões**). A classificação automática com o modelo Laya continua rodando no computador e sincroniza via Cloudflare D1.
 
 ## Documentação
 

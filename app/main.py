@@ -1,6 +1,7 @@
 """Rotas da galeria."""
 
 import hmac
+import logging
 import re
 import time
 from contextlib import asynccontextmanager
@@ -14,8 +15,10 @@ from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import classificador, config, db
+from . import classificador, config, d1, db
 from .classificador import Fundo
+
+log = logging.getLogger("galeria")
 
 PASTA = config.RAIZ / "app"
 modelos = Jinja2Templates(directory=PASTA / "templates")
@@ -23,6 +26,7 @@ fundo = Fundo()
 
 TENTATIVAS_MAX, JANELA = 5, 15 * 60
 _falhas: dict[str, list[float]] = {}
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def _data(iso: str | None) -> str:
@@ -34,7 +38,17 @@ def _data(iso: str | None) -> str:
         return ""
 
 
+def _data_hora(iso: str | None) -> str:
+    if not iso:
+        return ""
+    try:
+        return datetime.fromisoformat(iso).astimezone(config.FUSO).strftime("%d/%m/%Y às %H:%M")
+    except ValueError:
+        return ""
+
+
 modelos.env.filters["data"] = _data
+modelos.env.filters["data_hora"] = _data_hora
 
 
 def _estatico(nome: str) -> str:
@@ -79,15 +93,27 @@ async def _para_login(request: Request, _):
     return RedirectResponse("/entrar?" + urlencode({"voltar": destino}), status_code=303)
 
 
-def sessao(request: Request) -> None:
-    if not request.session.get("dentro"):
+def sessao(request: Request) -> str:
+    conta_id = request.session.get("conta_id")
+    if not conta_id:
         raise PrecisaEntrar()
+    with db.conectar() as con:
+        conta = db.buscar_conta_por_id(con, conta_id)
+    if not conta:
+        request.session.clear()
+        raise PrecisaEntrar()
+    return conta["id"]
 
 
-def token(request: Request) -> None:
+def token(request: Request) -> str:
     enviado = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
-    if not enviado or not hmac.compare_digest(enviado, db.ler_config("token")):
+    if not enviado:
         raise HTTPException(401, "Token inválido. Copie o token atual na página Conexões da galeria.")
+    with db.conectar() as con:
+        conta = db.buscar_conta_por_token(con, enviado)
+    if not conta or not hmac.compare_digest(enviado, conta["token"]):
+        raise HTTPException(401, "Token inválido. Copie o token atual na página Conexões da galeria.")
+    return conta["id"]
 
 
 def caminho_seguro(voltar: str | None) -> str:
@@ -103,36 +129,150 @@ def pagina(request: Request, nome: str, **dados) -> HTMLResponse:
     return modelos.TemplateResponse(request, nome, dados)
 
 
+def _sincronizar_se_ativo(conta_id: str) -> None:
+    if not config.d1_ativo():
+        return
+    try:
+        d1.sincronizar_conta(conta_id)
+    except d1.ErroD1:
+        log.warning("Falha ao sincronizar conta %s com Cloudflare D1", conta_id, exc_info=True)
+
+
 # ---------- acesso ----------
 
 
 @app.get("/entrar")
 def entrar_form(request: Request, voltar: str = "/"):
-    if request.session.get("dentro"):
+    if request.session.get("conta_id"):
         return RedirectResponse(caminho_seguro(voltar), status_code=303)
-    return pagina(request, "entrar.html", voltar=caminho_seguro(voltar), sem_senha=not config.senha(), erro="")
+    with db.conectar() as con:
+        tem_contas = bool(con.execute("SELECT 1 FROM contas LIMIT 1").fetchone())
+    return pagina(
+        request,
+        "entrar.html",
+        voltar=caminho_seguro(voltar),
+        sem_senha=not tem_contas and not config.senha() and not config.d1_ativo(),
+        erro="",
+        email="",
+        d1_ativo=config.d1_ativo(),
+    )
 
 
 @app.post("/entrar")
-def entrar(request: Request, senha: str = Form(""), voltar: str = Form("/")):
+def entrar(request: Request, email: str = Form(""), senha: str = Form(""), voltar: str = Form("/")):
     ip = request.client.host if request.client else "?"
     agora = time.time()
     recentes = [t for t in _falhas.get(ip, []) if agora - t < JANELA]
+    email_norm = db.normalizar_email(email)
     erro = ""
-    if not config.senha():
-        erro = "A galeria ainda não tem senha definida."
-    elif len(recentes) >= TENTATIVAS_MAX:
+    conta = None
+
+    if len(recentes) >= TENTATIVAS_MAX:
         erro = "Muitas tentativas com a senha errada. Aguarde 15 minutos e tente de novo."
-    elif not hmac.compare_digest(senha.encode(), config.senha().encode()):
-        recentes.append(agora)
-        erro = "Senha incorreta."
+    else:
+        with db.conectar() as con:
+            if email_norm:
+                row = db.buscar_conta_por_email(con, email_norm)
+                if row and db.verificar_senha(senha, row["senha_hash"]):
+                    conta = dict(row)
+            elif config.senha():
+                # Compatibilidade com entrada direta pela senha única configurada no .env.
+                row = db.garantir_conta_padrao(con)
+                if row and (
+                    hmac.compare_digest(senha.encode(), config.senha().encode())
+                    or db.verificar_senha(senha, row["senha_hash"])
+                ):
+                    conta = dict(row)
+
+        if conta is None and email_norm and config.d1_ativo():
+            try:
+                conta = d1.importar_conta_remota(email_norm, senha)
+            except d1.ErroD1:
+                log.warning("Falha ao consultar conta remota no D1", exc_info=True)
+
+        if conta is None:
+            recentes.append(agora)
+            erro = "E-mail ou senha incorretos." if email_norm else "Senha incorreta."
+
     _falhas[ip] = recentes
-    if erro:
-        r = pagina(request, "entrar.html", voltar=caminho_seguro(voltar), sem_senha=not config.senha(), erro=erro)
+    if erro or conta is None:
+        r = pagina(
+            request,
+            "entrar.html",
+            voltar=caminho_seguro(voltar),
+            sem_senha=False,
+            erro=erro,
+            email=email_norm,
+            d1_ativo=config.d1_ativo(),
+        )
         r.status_code = 401
         return r
+
     _falhas.pop(ip, None)
+    request.session["conta_id"] = conta["id"]
     request.session["dentro"] = True
+    return RedirectResponse(caminho_seguro(voltar), status_code=303)
+
+
+@app.get("/criar-conta")
+def criar_conta_form(request: Request, voltar: str = "/"):
+    if request.session.get("conta_id"):
+        return RedirectResponse(caminho_seguro(voltar), status_code=303)
+    return pagina(
+        request,
+        "criar_conta.html",
+        voltar=caminho_seguro(voltar),
+        erro="",
+        email="",
+        d1_ativo=config.d1_ativo(),
+    )
+
+
+@app.post("/criar-conta")
+def criar_conta_post(
+    request: Request,
+    email: str = Form(""),
+    senha: str = Form(""),
+    confirmar_senha: str = Form(""),
+    voltar: str = Form("/"),
+):
+    email_norm = db.normalizar_email(email)
+    erro = ""
+    if not _EMAIL_RE.match(email_norm) or len(email_norm) > 120:
+        erro = "Informe um endereço de e-mail válido."
+    elif len(senha) < 8:
+        erro = "A senha precisa ter pelo menos 8 caracteres."
+    elif senha != confirmar_senha:
+        erro = "As duas senhas não conferem."
+    else:
+        with db.conectar() as con:
+            if db.buscar_conta_por_email(con, email_norm):
+                erro = "Já existe uma conta com este e-mail."
+        if not erro and config.d1_ativo():
+            try:
+                if d1.cliente_padrao().buscar_conta_por_email(email_norm):
+                    erro = "Já existe uma conta com este e-mail na nuvem. Entre com sua senha para sincronizar."
+            except d1.ErroD1:
+                log.warning("Não foi possível verificar e-mail no Cloudflare D1", exc_info=True)
+
+    if erro:
+        r = pagina(
+            request,
+            "criar_conta.html",
+            voltar=caminho_seguro(voltar),
+            erro=erro,
+            email=email_norm,
+            d1_ativo=config.d1_ativo(),
+        )
+        r.status_code = 400
+        return r
+
+    with db.conectar() as con:
+        conta = db.criar_conta(con, email_norm, senha)
+    _sincronizar_se_ativo(conta["id"])
+    request.session["conta_id"] = conta["id"]
+    request.session["dentro"] = True
+    avisar(request, "Conta criada com sucesso.")
     return RedirectResponse(caminho_seguro(voltar), status_code=303)
 
 
@@ -147,28 +287,35 @@ def sair(request: Request):
 
 @app.get("/")
 def galeria(request: Request, q: str = "", categoria: str = "", revisar: int = 0, pagina_n: int = 1):
-    sessao(request)
+    conta_id = sessao(request)
     q = q.strip()[:200]
     pagina_n = max(1, pagina_n)
-    onde, args = db.filtro_sql(q, categoria, bool(revisar))
+    onde, args = db.filtro_sql(conta_id, q, categoria, bool(revisar))
     with db.conectar() as con:
         total = con.execute(f"SELECT COUNT(*) FROM links l WHERE {onde}", args).fetchone()[0]
         links = con.execute(
-            f"SELECT l.*, c.nome AS categoria FROM links l LEFT JOIN categorias c ON c.id = l.categoria_id"
+            f"SELECT l.*, c.nome AS categoria FROM links l"
+            f" LEFT JOIN categorias c ON c.id = l.categoria_id AND c.excluido_em IS NULL"
             f" WHERE {onde} ORDER BY l.criado_em DESC, l.id DESC LIMIT ? OFFSET ?",
             [*args, config.POR_PAGINA, (pagina_n - 1) * config.POR_PAGINA],
         ).fetchall()
         categorias = con.execute(
             "SELECT c.id, c.nome, COUNT(l.id) AS n FROM categorias c"
-            " LEFT JOIN links l ON l.categoria_id = c.id AND l.excluido_em IS NULL GROUP BY c.id ORDER BY c.nome"
+            " LEFT JOIN links l ON l.categoria_id = c.id AND l.conta_id = c.conta_id AND l.excluido_em IS NULL"
+            " WHERE c.conta_id = ? AND c.excluido_em IS NULL GROUP BY c.id ORDER BY c.nome",
+            (conta_id,),
         ).fetchall()
-        geral = con.execute("SELECT COUNT(*) FROM links WHERE excluido_em IS NULL").fetchone()[0]
-        onde_rev, args_rev = db.filtro_sql("", "", True)
+        geral = con.execute(
+            "SELECT COUNT(*) FROM links WHERE conta_id = ? AND excluido_em IS NULL", (conta_id,)
+        ).fetchone()[0]
+        onde_rev, args_rev = db.filtro_sql(conta_id, "", "", True)
         a_revisar = con.execute(f"SELECT COUNT(*) FROM links l WHERE {onde_rev}", args_rev).fetchone()[0]
         sem = con.execute(
-            "SELECT COUNT(*) FROM links WHERE categoria_id IS NULL AND estado = 'pronto' AND excluido_em IS NULL"
+            "SELECT COUNT(*) FROM links WHERE conta_id = ? AND categoria_id IS NULL"
+            " AND estado = 'pronto' AND excluido_em IS NULL",
+            (conta_id,),
         ).fetchone()[0]
-        pendentes = db.pendentes(con)
+        pendentes = db.pendentes(con, conta_id)
 
     def endereco(**troca) -> str:
         base = {"q": q, "categoria": categoria, "revisar": revisar or "", "pagina_n": ""} | troca
@@ -205,9 +352,9 @@ MENSAGENS = {
 }
 
 
-def _guardar(request: Request, dados: dict, origem: str) -> None:
+def _guardar(request: Request, conta_id: str, dados: dict, origem: str) -> None:
     with db.conectar() as con:
-        _, resultado = db.salvar_link(con, dados, origem, restaurar=True)
+        _, resultado = db.salvar_link(con, dados, origem, restaurar=True, conta_id=conta_id)
     texto, tipo = MENSAGENS[resultado]
     if resultado == "criado" and "categoria_id" in dados:
         texto = "Link salvo na galeria."
@@ -218,8 +365,8 @@ def _guardar(request: Request, dados: dict, origem: str) -> None:
 @app.post("/links")
 def criar_link(request: Request, url: str = Form(""), voltar: str = Form("/")):
     """Salva só o endereço; a leitura e a categoria ficam para a fila."""
-    sessao(request)
-    _guardar(request, {"url": url}, "manual")
+    conta_id = sessao(request)
+    _guardar(request, conta_id, {"url": url}, "manual")
     return RedirectResponse(caminho_seguro(voltar), status_code=303)
 
 
@@ -240,13 +387,13 @@ def compartilhar(request: Request, url: str = "", text: str = "", title: str = "
 
 @app.post("/previa")
 def previa_web(request: Request, url: str = Form("")):
-    sessao(request)
-    return classificador.previa({"url": url}, fundo.classificador, fundo.buscar)
+    conta_id = sessao(request)
+    return classificador.previa({"url": url}, fundo.classificador, fundo.buscar, conta_id=conta_id)
 
 
 @app.post("/compartilhar")
 async def compartilhar_salvar(request: Request):
-    sessao(request)
+    conta_id = sessao(request)
     form = await request.form()
     dados = {k: str(form.get(k) or "") for k in ("url", "titulo", "texto", "autor", "imagem", "publicado_em", "aviso")}
     if form.get("com_previa"):
@@ -254,19 +401,26 @@ async def compartilhar_salvar(request: Request):
         dados |= {"categoria_id": str(form.get("categoria_id") or ""), "confirmado": True}
     else:
         dados = {"url": dados["url"]}  # sem prévia (JavaScript desligado): a fila lê a página
-    _guardar(request, dados, "manual" if form.get("origem") == "manual" else "compartilhado")
+    _guardar(request, conta_id, dados, "manual" if form.get("origem") == "manual" else "compartilhado")
     return RedirectResponse("/", status_code=303)
 
 
 @app.post("/links/{link_id}/categoria")
 def mudar_categoria(request: Request, link_id: int, categoria_id: str = Form("")):
-    sessao(request)
+    conta_id = sessao(request)
     with db.conectar() as con:
         nova = int(categoria_id) if categoria_id.isdigit() else None
-        if nova is not None and not con.execute("SELECT 1 FROM categorias WHERE id = ?", (nova,)).fetchone():
+        if (
+            nova is not None
+            and not con.execute(
+                "SELECT 1 FROM categorias WHERE id = ? AND conta_id = ? AND excluido_em IS NULL", (nova, conta_id)
+            ).fetchone()
+        ):
             return JSONResponse({"erro": "Essa categoria não existe mais. Atualize a página."}, status_code=404)
         feito = con.execute(
-            "UPDATE links SET categoria_id = ?, categoria_manual = 1, estado = 'pronto' WHERE id = ?", (nova, link_id)
+            "UPDATE links SET categoria_id = ?, categoria_manual = 1, estado = 'pronto', atualizado_em = ?"
+            " WHERE id = ? AND conta_id = ?",
+            (nova, db.agora(), link_id, conta_id),
         ).rowcount
     if not feito:
         return JSONResponse({"erro": "Este link não existe mais. Atualize a página."}, status_code=404)
@@ -275,25 +429,32 @@ def mudar_categoria(request: Request, link_id: int, categoria_id: str = Form("")
 
 @app.post("/links/{link_id}/excluir")
 def excluir_link(request: Request, link_id: int):
-    sessao(request)
+    conta_id = sessao(request)
+    momento = db.agora()
     with db.conectar() as con:
-        con.execute("UPDATE links SET excluido_em = ? WHERE id = ? AND excluido_em IS NULL", (db.agora(), link_id))
+        con.execute(
+            "UPDATE links SET excluido_em = ?, atualizado_em = ? WHERE id = ? AND conta_id = ? AND excluido_em IS NULL",
+            (momento, momento, link_id, conta_id),
+        )
     return {"ok": True}
 
 
 @app.post("/links/{link_id}/restaurar")
 def restaurar_link(request: Request, link_id: int):
-    sessao(request)
+    conta_id = sessao(request)
     with db.conectar() as con:
-        con.execute("UPDATE links SET excluido_em = NULL WHERE id = ?", (link_id,))
+        con.execute(
+            "UPDATE links SET excluido_em = NULL, atualizado_em = ? WHERE id = ? AND conta_id = ?",
+            (db.agora(), link_id, conta_id),
+        )
     return {"ok": True}
 
 
 @app.get("/status")
 def status(request: Request):
-    sessao(request)
+    conta_id = sessao(request)
     with db.conectar() as con:
-        return {"pendentes": db.pendentes(con), "erro": fundo.erro}
+        return {"pendentes": db.pendentes(con, conta_id), "erro": fundo.erro}
 
 
 # ---------- categorias ----------
@@ -301,11 +462,13 @@ def status(request: Request):
 
 @app.get("/categorias")
 def categorias_pagina(request: Request):
-    sessao(request)
+    conta_id = sessao(request)
     with db.conectar() as con:
         categorias = con.execute(
             "SELECT c.*, COUNT(l.id) AS n FROM categorias c"
-            " LEFT JOIN links l ON l.categoria_id = c.id AND l.excluido_em IS NULL GROUP BY c.id ORDER BY c.nome"
+            " LEFT JOIN links l ON l.categoria_id = c.id AND l.conta_id = c.conta_id AND l.excluido_em IS NULL"
+            " WHERE c.conta_id = ? AND c.excluido_em IS NULL GROUP BY c.id ORDER BY c.nome",
+            (conta_id,),
         ).fetchall()
     return pagina(
         request,
@@ -318,14 +481,16 @@ def categorias_pagina(request: Request):
     )
 
 
-def _validar_categoria(con, nome: str, descricao: str, ignorar_id: int | None = None) -> str:
+def _validar_categoria(con, conta_id: str, nome: str, descricao: str, ignorar_id: int | None = None) -> str:
     if not nome:
         return "Informe o nome da categoria."
     if len(nome) > 40:
         return "O nome da categoria pode ter até 40 caracteres."
     if len(descricao) > 200:
         return "A descrição pode ter até 200 caracteres."
-    repetida = con.execute("SELECT id FROM categorias WHERE nome = ?", (nome,)).fetchone()
+    repetida = con.execute(
+        "SELECT id FROM categorias WHERE conta_id = ? AND nome = ? AND excluido_em IS NULL", (conta_id, nome)
+    ).fetchone()
     if repetida and repetida["id"] != ignorar_id:
         return f"Já existe uma categoria chamada “{nome}”."
     return ""
@@ -333,14 +498,24 @@ def _validar_categoria(con, nome: str, descricao: str, ignorar_id: int | None = 
 
 @app.post("/categorias")
 def criar_categoria(request: Request, nome: str = Form(""), descricao: str = Form("")):
-    sessao(request)
+    conta_id = sessao(request)
     nome, descricao = " ".join(nome.split()), " ".join(descricao.split())
     with db.conectar() as con:
-        erro = _validar_categoria(con, nome, descricao)
-        if not erro and con.execute("SELECT COUNT(*) FROM categorias").fetchone()[0] >= config.MAX_CATEGORIAS:
+        erro = _validar_categoria(con, conta_id, nome, descricao)
+        if (
+            not erro
+            and con.execute(
+                "SELECT COUNT(*) FROM categorias WHERE conta_id = ? AND excluido_em IS NULL", (conta_id,)
+            ).fetchone()[0]
+            >= config.MAX_CATEGORIAS
+        ):
             erro = f"O limite é de {config.MAX_CATEGORIAS} categorias. Remova uma antes de criar outra."
         if not erro:
-            con.execute("INSERT INTO categorias (nome, descricao) VALUES (?, ?)", (nome, descricao))
+            con.execute(
+                "INSERT INTO categorias (conta_id, uid, nome, descricao, atualizado_em, excluido_em)"
+                " VALUES (?, ?, ?, ?, ?, NULL)",
+                (conta_id, db.novo_uid(), nome, descricao, db.agora()),
+            )
     if erro:
         avisar(request, erro, "erro")
         request.session["rascunho"] = {"nome": nome, "descricao": descricao}
@@ -352,10 +527,12 @@ def criar_categoria(request: Request, nome: str = Form(""), descricao: str = For
 
 @app.post("/categorias/reclassificar")
 def reclassificar(request: Request):
-    sessao(request)
+    conta_id = sessao(request)
     with db.conectar() as con:
         n = con.execute(
-            "UPDATE links SET estado = 'classificar' WHERE categoria_manual = 0 AND estado = 'pronto' AND excluido_em IS NULL"
+            "UPDATE links SET estado = 'classificar', atualizado_em = ?"
+            " WHERE conta_id = ? AND categoria_manual = 0 AND estado = 'pronto' AND excluido_em IS NULL",
+            (db.agora(), conta_id),
         ).rowcount
     fundo.acordar()
     request.session.pop("reclassificar", None)
@@ -365,15 +542,21 @@ def reclassificar(request: Request):
 
 @app.post("/categorias/{cat_id}")
 def editar_categoria(request: Request, cat_id: int, nome: str = Form(""), descricao: str = Form("")):
-    sessao(request)
+    conta_id = sessao(request)
     nome, descricao = " ".join(nome.split()), " ".join(descricao.split())
     with db.conectar() as con:
-        erro = _validar_categoria(con, nome, descricao, ignorar_id=cat_id)
-        antes = con.execute("SELECT nome, descricao FROM categorias WHERE id = ?", (cat_id,)).fetchone()
+        erro = _validar_categoria(con, conta_id, nome, descricao, ignorar_id=cat_id)
+        antes = con.execute(
+            "SELECT nome, descricao FROM categorias WHERE id = ? AND conta_id = ? AND excluido_em IS NULL",
+            (cat_id, conta_id),
+        ).fetchone()
         if not antes:
             erro = "Essa categoria não existe mais."
         if not erro:
-            con.execute("UPDATE categorias SET nome = ?, descricao = ? WHERE id = ?", (nome, descricao, cat_id))
+            con.execute(
+                "UPDATE categorias SET nome = ?, descricao = ?, atualizado_em = ? WHERE id = ? AND conta_id = ?",
+                (nome, descricao, db.agora(), cat_id, conta_id),
+            )
     if erro:
         request.session["edicao"] = {"id": cat_id, "nome": nome, "descricao": descricao}
     elif (antes["nome"], antes["descricao"]) != (nome, descricao):
@@ -384,28 +567,44 @@ def editar_categoria(request: Request, cat_id: int, nome: str = Form(""), descri
 
 @app.post("/categorias/{cat_id}/excluir")
 def excluir_categoria(request: Request, cat_id: int):
-    sessao(request)
+    conta_id = sessao(request)
+    momento = db.agora()
     with db.conectar() as con:
         # Links classificados pelo modelo voltam para a fila; os escolhidos à mão ficam sem categoria.
         con.execute(
-            "UPDATE links SET estado = 'classificar' WHERE categoria_id = ? AND categoria_manual = 0", (cat_id,)
+            "UPDATE links SET estado = 'classificar', categoria_id = NULL, atualizado_em = ?"
+            " WHERE conta_id = ? AND categoria_id = ? AND categoria_manual = 0",
+            (momento, conta_id, cat_id),
         )
-        con.execute("DELETE FROM categorias WHERE id = ?", (cat_id,))
+        con.execute(
+            "UPDATE links SET categoria_id = NULL, atualizado_em = ?"
+            " WHERE conta_id = ? AND categoria_id = ? AND categoria_manual = 1",
+            (momento, conta_id, cat_id),
+        )
+        con.execute(
+            "UPDATE categorias SET excluido_em = ?, atualizado_em = ? WHERE id = ? AND conta_id = ?",
+            (momento, momento, cat_id, conta_id),
+        )
     fundo.acordar()
     avisar(request, "Categoria removida. Os links dela serão classificados de novo.")
     return RedirectResponse("/categorias", status_code=303)
 
 
-# ---------- conexões (extensão e celular) ----------
+# ---------- conexões (extensão, celular e nuvem Cloudflare D1) ----------
 
 
 @app.get("/conexoes")
 def conexoes(request: Request):
-    sessao(request)
+    conta_id = sessao(request)
+    with db.conectar() as con:
+        conta = db.buscar_conta_por_id(con, conta_id)
     return pagina(
         request,
         "conexoes.html",
-        token=db.ler_config("token"),
+        token=conta["token"],
+        conta_email=conta["email"],
+        d1_ativo=config.d1_ativo(),
+        ultima_sync=db.ler_config(f"sync:{conta_id}"),
         base=str(request.base_url).rstrip("/"),
         https=request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https",
     )
@@ -413,9 +612,30 @@ def conexoes(request: Request):
 
 @app.post("/conexoes/token")
 def trocar_token(request: Request):
-    sessao(request)
-    db.novo_token()
+    conta_id = sessao(request)
+    db.novo_token(conta_id)
+    _sincronizar_se_ativo(conta_id)
     avisar(request, "Novo token gerado. Atualize o token nas opções da extensão.")
+    return RedirectResponse("/conexoes", status_code=303)
+
+
+@app.post("/conexoes/sincronizar")
+async def sincronizar_agora(request: Request):
+    conta_id = sessao(request)
+    if not config.d1_ativo():
+        avisar(request, "A sincronização com o Cloudflare D1 não está configurada no arquivo .env.", "erro")
+        return RedirectResponse("/conexoes", status_code=303)
+    try:
+        resumo = await run_in_threadpool(d1.sincronizar_conta, conta_id)
+    except d1.ErroD1 as exc:
+        avisar(request, f"Não foi possível sincronizar agora: {exc}", "erro")
+        return RedirectResponse("/conexoes", status_code=303)
+    avisar(
+        request,
+        f"Sincronização concluída: {resumo['links_enviados']} links enviados, "
+        f"{resumo['links_recebidos']} recebidos, {resumo['categorias_enviadas']} categorias enviadas e "
+        f"{resumo['categorias_recebidas']} recebidas.",
+    )
     return RedirectResponse("/conexoes", status_code=303)
 
 
@@ -447,9 +667,11 @@ def api_ping(request: Request):
 
 @app.post("/api/x/conhecidos")
 def api_x_conhecidos(request: Request):
-    token(request)
+    conta_id = token(request)
     with db.conectar() as con:
-        rows = con.execute("SELECT url, excluido_em FROM links WHERE dominio = 'x.com'").fetchall()
+        rows = con.execute(
+            "SELECT url, excluido_em FROM links WHERE conta_id = ? AND dominio = 'x.com'", (conta_id,)
+        ).fetchall()
     return JSONResponse(
         {"links": [{"url": row["url"], "removido": row["excluido_em"] is not None} for row in rows]},
         headers=CORS,
@@ -458,20 +680,20 @@ def api_x_conhecidos(request: Request):
 
 @app.post("/api/previa")
 async def api_previa(request: Request):
-    token(request)
+    conta_id = token(request)
     try:
         item = await request.json()
     except ValueError:
         item = None
     if not isinstance(item, dict):
         raise HTTPException(400, "Pedido inválido.")
-    resultado = await run_in_threadpool(classificador.previa, item, fundo.classificador, fundo.buscar)
+    resultado = await run_in_threadpool(classificador.previa, item, fundo.classificador, fundo.buscar, conta_id)
     return JSONResponse(resultado, headers=CORS)
 
 
 @app.post("/api/links")
 async def api_links(request: Request):
-    token(request)
+    conta_id = token(request)
     try:
         corpo = await request.json()
         itens = corpo["itens"]
@@ -485,7 +707,7 @@ async def api_links(request: Request):
     with db.conectar() as con:
         for item in itens:
             # Salvar uma página pela extensão é um pedido direto; a importação em lote não restaura excluídos.
-            _, resultado = db.salvar_link(con, item, origem, restaurar=origem == "extensao")
+            _, resultado = db.salvar_link(con, item, origem, restaurar=origem == "extensao", conta_id=conta_id)
             contagem[resultado] += 1
     fundo.acordar()
     return JSONResponse(contagem, headers=CORS)
