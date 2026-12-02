@@ -64,9 +64,24 @@ def _post_do_x(id_post: str) -> dict:
     usuario = d.get("user") or {}
     midia = d.get("mediaDetails") or []
     imagem = (midia[0].get("media_url_https") if midia else "") or ((d.get("video") or {}).get("poster") or "")
+    partes = [d["text"].strip()]
+    alts = [str(m.get("ext_alt_text") or "").strip() for m in midia if m.get("ext_alt_text")]
+    if alts:
+        partes.append("Descrição da imagem: " + " | ".join(alts))
+    citado = d.get("quoted_tweet") or {}
+    if citado.get("text"):
+        u_cit = citado.get("user") or {}
+        autor_cit = f"@{u_cit['screen_name']}" if u_cit.get("screen_name") else (u_cit.get("name") or "")
+        prefixo = f"Citando {autor_cit}: " if autor_cit else "Post citado: "
+        partes.append(prefixo + str(citado["text"]).strip())
+        if not imagem:
+            midia_cit = citado.get("mediaDetails") or []
+            imagem = (midia_cit[0].get("media_url_https") if midia_cit else "") or (
+                (citado.get("video") or {}).get("poster") or ""
+            )
     return {
         "titulo": "",
-        "texto": d["text"],
+        "texto": "\n\n".join(p for p in partes if p),
         "autor": f"{usuario.get('name', '')} (@{usuario.get('screen_name', '')})".strip(),
         "imagem": imagem,
         "publicado_em": d.get("created_at"),

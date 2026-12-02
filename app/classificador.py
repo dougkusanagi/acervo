@@ -4,7 +4,7 @@ import logging
 import os
 import threading
 
-from . import config, db, metadata
+from . import config, db, metadata, ocr
 
 log = logging.getLogger("galeria")
 
@@ -37,12 +37,19 @@ class Laya:
         return r["choice"], float(r["answer_confidence"])
 
 
-def texto_para_classificar(link) -> str:
-    partes = [link["titulo"], link["texto"], f"{link['autor']} · {link['dominio']}".strip(" ·")]
+def texto_para_classificar(link, texto_ocr: str = "") -> str:
+    partes = [
+        link["titulo"],
+        link["texto"],
+        f"Texto na imagem: {texto_ocr}" if texto_ocr else "",
+        f"{link['autor']} · {link['dominio']}".strip(" ·"),
+    ]
     return "\n".join(p for p in partes if p)[:2000]
 
 
-def previa(item: dict, classificador, buscar=metadata.buscar, conta_id: str | None = None) -> dict:
+def previa(
+    item: dict, classificador, buscar=metadata.buscar, conta_id: str | None = None, ler_ocr=ocr.extrair_texto_imagem
+) -> dict:
     """Lê a página (se preciso) e sugere a categoria, sem salvar nada."""
     url = db.normalizar_url(item.get("url", ""))
     if not url:
@@ -71,11 +78,14 @@ def previa(item: dict, classificador, buscar=metadata.buscar, conta_id: str | No
             (cid,),
         ).fetchall()
     categoria_id, confianca = None, None
-    if not existente and len(categorias) >= 2 and (dados["titulo"] or dados["texto"]):
+    texto_ocr = ""
+    if not existente and len(categorias) >= 2 and ocr.precisa_ocr(dados["titulo"], dados["texto"], dados["imagem"]):
+        texto_ocr = ler_ocr(dados["imagem"])
+    if not existente and len(categorias) >= 2 and (dados["titulo"] or dados["texto"] or texto_ocr):
         link = dados | {"dominio": db.dominio(url)}
         try:
             nome, confianca = classificador.classificar(
-                texto_para_classificar(link), {c["nome"]: c["descricao"] or c["nome"] for c in categorias}
+                texto_para_classificar(link, texto_ocr), {c["nome"]: c["descricao"] or c["nome"] for c in categorias}
             )
             categoria_id = next((c["id"] for c in categorias if c["nome"] == nome), None)
         except Exception:
@@ -95,9 +105,10 @@ def previa(item: dict, classificador, buscar=metadata.buscar, conta_id: str | No
 class Fundo:
     """Uma thread: busca metadados dos links novos e depois os categoriza."""
 
-    def __init__(self, classificador=None, buscar=metadata.buscar) -> None:
+    def __init__(self, classificador=None, buscar=metadata.buscar, ler_ocr=ocr.extrair_texto_imagem) -> None:
         self.classificador = classificador or Laya()
         self.buscar = buscar
+        self.ler_ocr = ler_ocr
         self.erro = ""  # problema atual do classificador, mostrado na interface
         self._acordar = threading.Event()
         self._parar = threading.Event()
@@ -177,18 +188,24 @@ class Fundo:
             criterios = {c["nome"]: c["descricao"] or c["nome"] for c in categorias}
             if link["categoria_manual"]:
                 resultado = (link["categoria_id"], link["confianca"])  # a escolha do usuário é mantida
-            elif len(criterios) < 2 or not (link["titulo"] or link["texto"]):
-                # Sem duas categorias não há o que decidir; sem conteúdo, o modelo só adivinharia pelo endereço.
-                resultado = (None, None)
             else:
-                try:
-                    nome, confianca = self.classificador.classificar(texto_para_classificar(link), criterios)
-                    resultado = (por_nome.get(nome), confianca)
-                    self.erro = ""
-                except Exception as e:
-                    log.exception("Falha ao classificar")
-                    self.erro = f"{type(e).__name__}: {e}"[:300]
-                    return False
+                texto_ocr = ""
+                if len(criterios) >= 2 and ocr.precisa_ocr(link["titulo"], link["texto"], link["imagem"]):
+                    texto_ocr = self.ler_ocr(link["imagem"])
+                if len(criterios) < 2 or not (link["titulo"] or link["texto"] or texto_ocr):
+                    # Sem duas categorias não há o que decidir; sem conteúdo, o modelo só adivinharia pelo endereço.
+                    resultado = (None, None)
+                else:
+                    try:
+                        nome, confianca = self.classificador.classificar(
+                            texto_para_classificar(link, texto_ocr), criterios
+                        )
+                        resultado = (por_nome.get(nome), confianca)
+                        self.erro = ""
+                    except Exception as e:
+                        log.exception("Falha ao classificar")
+                        self.erro = f"{type(e).__name__}: {e}"[:300]
+                        return False
             with db.conectar() as con:
                 con.execute(
                     "UPDATE links SET categoria_id = ?, confianca = ?, estado = 'pronto', atualizado_em = ?"
