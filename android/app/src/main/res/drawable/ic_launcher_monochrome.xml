@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Versão monocromática (Android 13+ Themed Icons) com frestas limpas entre as camadas -->
+    <group
+        android:translateX="12.528"
+        android:translateY="13.338"
+        android:scaleX="0.162"
+        android:scaleY="0.162">
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M202,96h108c11,0 20,8 20,18H182c0,-10 9,-18 20,-18Z" />
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M176,124h160c13,0 22,9 22,20H154c0,-11 9,-20 22,-20Z" />
+        <path
+            android:fillColor="#FF000000"
+            android:fillType="evenOdd"
+            android:pathData="M164,156h184c18,0 32,14 32,32v200c0,17 -20,26 -33,16l-81,-65c-6,-5 -14,-5 -20,0l-81,65c-13,10 -33,1 -33,-16V188c0,-18 14,-32 32,-32Zm92,34c-9,0 -17,5 -21,14l-45,104c-3,8 2,16 11,16h18c6,0 11,-4 13,-10l24,-62l24,62c2,6 7,10 13,10h18c9,0 14,-8 11,-16l-45,-104c-4,-9 -12,-14 -21,-14Z" />
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M256,281.5a14.5,14.5 0 1,0 0,29a14.5,14.5 0 1,0 0,-29Z" />
+    </group>
+</vector>

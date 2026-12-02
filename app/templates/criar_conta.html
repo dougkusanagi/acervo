@@ -4,7 +4,7 @@
 {% block classe_main %}centro{% endblock %}
 {% block conteudo %}
 <form class="cartao-form" method="post" action="/criar-conta">
-  <h1><img src="/static/icone.svg" alt="" width="36" height="36">Criar conta</h1>
+  <h1><img src="{{ estatico('icone.svg') }}" alt="" width="36" height="36">Criar conta</h1>
   <p class="apoio">Crie sua conta para guardar e sincronizar seus links e categorias.</p>
   <input type="hidden" name="voltar" value="{{ voltar }}">
   <label for="email">E-mail</label>

@@ -1,26 +1,85 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Grade bento inspirada no ícone oficial do Acervo, centralizada na zona segura (66x66) -->
-    <!-- Cartão superior esquerdo (alto) -->
-    <path
-        android:fillColor="#FFFDF8"
-        android:pathData="M31.5,28 h15 a4.5,4.5 0 0 1 4.5,4.5 v20 a4.5,4.5 0 0 1 -4.5,4.5 h-15 a4.5,4.5 0 0 1 -4.5,-4.5 v-20 a4.5,4.5 0 0 1 4.5,-4.5 z" />
-    <!-- Cartão superior direito (baixo) -->
-    <path
-        android:fillColor="#FFFDF8"
-        android:fillAlpha="0.82"
-        android:pathData="M61.5,28 h15 a4.5,4.5 0 0 1 4.5,4.5 v10 a4.5,4.5 0 0 1 -4.5,4.5 h-15 a4.5,4.5 0 0 1 -4.5,-4.5 v-10 a4.5,4.5 0 0 1 4.5,-4.5 z" />
-    <!-- Cartão inferior esquerdo (baixo) -->
-    <path
-        android:fillColor="#FFFDF8"
-        android:fillAlpha="0.82"
-        android:pathData="M31.5,63 h15 a4.5,4.5 0 0 1 4.5,4.5 v8 a4.5,4.5 0 0 1 -4.5,4.5 h-15 a4.5,4.5 0 0 1 -4.5,-4.5 v-8 a4.5,4.5 0 0 1 4.5,-4.5 z" />
-    <!-- Cartão inferior direito (alto) -->
-    <path
-        android:fillColor="#FFFDF8"
-        android:pathData="M61.5,53 h15 a4.5,4.5 0 0 1 4.5,4.5 v18 a4.5,4.5 0 0 1 -4.5,4.5 h-15 a4.5,4.5 0 0 1 -4.5,-4.5 v-18 a4.5,4.5 0 0 1 4.5,-4.5 z" />
+    <!-- Emblema Acervo (fichário + bookmark + A) centralizado na zona segura de 66dp -->
+    <group
+        android:translateX="12.528"
+        android:translateY="13.338"
+        android:scaleX="0.162"
+        android:scaleY="0.162">
+        <!-- Sombra projetada sutil -->
+        <path
+            android:fillColor="#423B0F04"
+            android:pathData="M164,166h184c18,0 32,14 32,32v198c0,17 -20,26 -33,16l-81,-65c-6,-5 -14,-5 -20,0l-81,65c-13,10 -33,1 -33,-16V198c0,-18 14,-32 32,-32Z" />
+        <!-- Camada 3: ficha superior âmbar -->
+        <path android:pathData="M200,94h112c13,0 22,9 22,22v18H178v-18c0,-13 9,-22 22,-22Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:startX="178"
+                    android:startY="94"
+                    android:endX="334"
+                    android:endY="134"
+                    android:type="linear">
+                    <item android:color="#FFFFE3A8" android:offset="0.0" />
+                    <item android:color="#FFEDA048" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <!-- Camada 2: ficha intermediária pergaminho -->
+        <path android:pathData="M174,122h164c14,0 24,10 24,24v18H150v-18c0,-14 10,-24 24,-24Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:startX="256"
+                    android:startY="122"
+                    android:endX="256"
+                    android:endY="164"
+                    android:type="linear">
+                    <item android:color="#FFF7DFC6" android:offset="0.0" />
+                    <item android:color="#FFE4B890" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <!-- Sombra de sobreposição entre ficha 3 e ficha 2 -->
+        <path
+            android:fillColor="#335E1B08"
+            android:pathData="M178,122h156v4h-156z" />
+        <!-- Camada 1: cartão-bookmark marfim com monograma A vazado -->
+        <path
+            android:fillType="evenOdd"
+            android:pathData="M164,152h184c18,0 32,14 32,32v204c0,17 -20,26 -33,16l-81,-65c-6,-5 -14,-5 -20,0l-81,65c-13,10 -33,1 -33,-16V184c0,-18 14,-32 32,-32Zm92,36c-9,0 -17,5 -21,14l-45,104c-3,8 2,16 11,16h18c6,0 11,-4 13,-10l24,-62l24,62c2,6 7,10 13,10h18c9,0 14,-8 11,-16l-45,-104c-4,-9 -12,-14 -21,-14Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:startX="256"
+                    android:startY="152"
+                    android:endX="256"
+                    android:endY="412"
+                    android:type="linear">
+                    <item android:color="#FFFFFDF9" android:offset="0.0" />
+                    <item android:color="#FFF4E9D8" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <!-- Sombra de sobreposição entre ficha 2 e cartão frontal -->
+        <path
+            android:fillColor="#2B5E1B08"
+            android:pathData="M150,152h212v3.5h-212z" />
+        <!-- Ponto âmbar central formando a travessa do A -->
+        <path android:pathData="M256,277.5a15.5,15.5 0 1,0 0,31a15.5,15.5 0 1,0 0,-31Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:startX="240.5"
+                    android:startY="277.5"
+                    android:endX="271.5"
+                    android:endY="308.5"
+                    android:type="linear">
+                    <item android:color="#FFFFE3A8" android:offset="0.0" />
+                    <item android:color="#FFEDA048" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
 </vector>

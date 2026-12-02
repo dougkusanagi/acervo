@@ -11,7 +11,8 @@
   *, *::before, *::after { box-sizing: inherit; }
   [hidden] { display: none !important; }
   header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; background: var(--fundo); border-bottom: 1px solid var(--linha); }
-  h1 { font: 600 20px ui-serif, Georgia, serif; margin: 0; }
+  h1 { display: flex; align-items: center; gap: 8px; font: 600 20px ui-serif, Georgia, serif; margin: 0; }
+  h1 img { display: block; width: 24px; height: 24px; flex: none; }
   main { padding: 14px; display: grid; gap: 12px; }
   .cartao { background: var(--cartao); border: 1px solid var(--linha); border-radius: 12px; padding: 12px; }
   h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--suave); margin: 0 0 8px; }
@@ -41,7 +42,7 @@
 </head>
 <body>
 <header>
-  <h1>Acervo</h1>
+  <h1><img src="icone-128.png" alt="" width="24" height="24">Acervo</h1>
   <button id="abrir" type="button" class="principal" title="Abrir o dashboard numa nova aba">Abrir dashboard <span aria-hidden="true">↗</span></button>
 </header>
 <main>

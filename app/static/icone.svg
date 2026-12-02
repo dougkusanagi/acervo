@@ -1,1 +1,46 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#a83c18"/><g fill="#fffdf8"><rect x="120" y="128" width="120" height="150" rx="22"/><rect x="272" y="128" width="120" height="96" rx="22" opacity=".8"/><rect x="120" y="310" width="120" height="74" rx="22" opacity=".8"/><rect x="272" y="256" width="120" height="128" rx="22"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="12%" y1="4%" x2="88%" y2="96%">
+      <stop offset="0%" stop-color="#D65B2C"/>
+      <stop offset="50%" stop-color="#A83C18"/>
+      <stop offset="100%" stop-color="#681D09"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="28%" cy="15%" r="72%">
+      <stop offset="0%" stop-color="#FFA66B" stop-opacity="0.34"/>
+      <stop offset="56%" stop-color="#D65B2C" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#280702" stop-opacity="0.24"/>
+    </radialGradient>
+    <linearGradient id="ivory" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF9"/>
+      <stop offset="100%" stop-color="#F4E9D8"/>
+    </linearGradient>
+    <linearGradient id="parchment" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F7DFC6"/>
+      <stop offset="100%" stop-color="#E4B890"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFE3A8"/>
+      <stop offset="100%" stop-color="#EDA048"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.2"/>
+    </linearGradient>
+    <linearGradient id="seam" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#5E1B08" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#5E1B08" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <rect width="512" height="512" rx="116" fill="url(#glow)"/>
+  <rect x="3" y="3" width="506" height="506" rx="113" fill="none" stroke="url(#rim)" stroke-width="3.5"/>
+  <g>
+    <path d="M164 166h184c18 0 32 14 32 32v198c0 17-20 26-33 16l-81-65c-6-5-14-5-20 0l-81 65c-13 10-33 1-33-16V198c0-18 14-32 32-32Z" fill="#3B0F04" opacity="0.26"/>
+    <path d="M200 94h112c13 0 22 9 22 22v18H178v-18c0-13 9-22 22-22Z" fill="url(#amber)"/>
+    <path d="M174 122h164c14 0 24 10 24 24v18H150v-18c0-14 10-24 24-24Z" fill="url(#parchment)"/>
+    <rect x="178" y="122" width="156" height="5" fill="url(#seam)"/>
+    <path fill-rule="evenodd" fill="url(#ivory)" d="M164 152h184c18 0 32 14 32 32v204c0 17-20 26-33 16l-81-65c-6-5-14-5-20 0l-81 65c-13 10-33 1-33-16V184c0-18 14-32 32-32Zm92 36c-9 0-17 5-21 14l-45 104c-3 8 2 16 11 16h18c6 0 11-4 13-10l24-62 24 62c2 6 7 10 13 10h18c9 0 14-8 11-16l-45-104c-4-9-12-14-21-14Z"/>
+    <rect x="150" y="152" width="212" height="4" fill="url(#seam)"/>
+    <circle cx="256" cy="293" r="15.5" fill="url(#amber)"/>
+  </g>
+</svg>
