@@ -11,6 +11,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,17 +21,28 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,60 +55,92 @@ import androidx.compose.ui.viewinterop.AndroidView
 import br.com.acervo.app.x.ImportadorX
 import org.json.JSONObject
 
+private enum class ModoWebViewX {
+    FECHADA,
+    CONECTAR_SESSAO,
+    NAVEGAR_FEED,
+}
+
 @Composable
 fun TelaImportarX(
     estado: EstadoUi,
-    onSessaoCapturada: (String, Map<String, String>) -> Unit,
+    onSessaoCapturada: (String, Map<String, String>, Boolean) -> Unit,
+    onSalvarPostFeed: (String, String, String, String) -> Unit,
     onDesconectar: () -> Unit,
     onImportarAgora: () -> Unit,
     onAlterarAuto: (Boolean) -> Unit,
+    onModoTelaCheia: (Boolean) -> Unit,
 ) {
-    var mostrarWebView by remember { mutableStateOf(false) }
+    var modoWebView by remember { mutableStateOf(ModoWebViewX.FECHADA) }
 
-    if (mostrarWebView) {
+    DisposableEffect(modoWebView) {
+        onModoTelaCheia(modoWebView != ModoWebViewX.FECHADA)
+        onDispose { onModoTelaCheia(false) }
+    }
+
+    if (modoWebView != ModoWebViewX.FECHADA) {
         var progresso by remember { mutableIntStateOf(0) }
         var erroPagina by remember { mutableStateOf<String?>(null) }
         var webViewRef by remember { mutableStateOf<WebView?>(null) }
+        var sessaoJaCapturadaNestaSessao by remember { mutableStateOf(false) }
+
+        val urlInicial = if (modoWebView == ModoWebViewX.CONECTAR_SESSAO) {
+            "https://x.com/i/bookmarks"
+        } else {
+            "https://x.com/home"
+        }
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .imePadding()
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = if (estado.sessaoXConectada) "Sessão capturada!"
-                    else "Entre no X e abra Itens salvos",
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = {
-                    erroPagina = null
-                    webViewRef?.loadUrl("https://x.com/i/bookmarks")
-                }) {
-                    Text("Salvos")
-                }
-                TextButton(onClick = {
-                    erroPagina = null
-                    webViewRef?.reload()
-                }) {
-                    Text("Recarregar")
-                }
-                OutlinedButton(onClick = { mostrarWebView = false }) {
-                    Text("Fechar")
+            // Barra superior compacta (46dp) deixando quase 100% da altura para o feed do X
+            Surface(color = MaterialTheme.colorScheme.surface) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = { modoWebView = ModoWebViewX.FECHADA }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar ao Acervo")
+                    }
+                    Text(
+                        text = when {
+                            sessaoJaCapturadaNestaSessao -> "Sessão conectada"
+                            modoWebView == ModoWebViewX.CONECTAR_SESSAO -> "Entre no X para conectar"
+                            else -> "X.com · botão + Acervo ativo"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                    )
+                    TextButton(onClick = {
+                        erroPagina = null
+                        webViewRef?.loadUrl("https://x.com/i/bookmarks")
+                    }) {
+                        Icon(Icons.Default.BookmarkBorder, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text(" Salvos")
+                    }
+                    IconButton(onClick = {
+                        erroPagina = null
+                        webViewRef?.reload()
+                    }) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Recarregar")
+                    }
                 }
             }
             if (progresso in 1..99) {
                 LinearProgressIndicator(
                     progress = { progresso / 100f },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp),
                 )
+            } else {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
             erroPagina?.let { msg ->
                 Text(
@@ -107,9 +151,19 @@ fun TelaImportarX(
                 )
             }
             WebViewX(
+                urlInicial = urlInicial,
+                autoIrParaBookmarks = modoWebView == ModoWebViewX.CONECTAR_SESSAO,
                 onSessaoCapturada = { url, headers ->
-                    onSessaoCapturada(url, headers)
+                    if (!sessaoJaCapturadaNestaSessao) {
+                        sessaoJaCapturadaNestaSessao = true
+                        val fecharEImportar = modoWebView == ModoWebViewX.CONECTAR_SESSAO
+                        onSessaoCapturada(url, headers, fecharEImportar)
+                        if (fecharEImportar) {
+                            modoWebView = ModoWebViewX.FECHADA
+                        }
+                    }
                 },
+                onSalvarPostFeed = onSalvarPostFeed,
                 onProgresso = { progresso = it },
                 onErro = { erroPagina = it },
                 onWebViewPronta = { webViewRef = it },
@@ -128,37 +182,71 @@ fun TelaImportarX(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("Itens salvos do X", style = MaterialTheme.typography.headlineSmall)
+        Text("X.com e itens salvos", style = MaterialTheme.typography.headlineSmall)
         if (estado.carregando) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Dica clara do fluxo mais rápido pelo app nativo do X
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Mais rápido: use o app oficial do X", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    text = if (estado.sessaoXConectada) "Sessão do X conectada" else "Sessão do X não conectada",
-                    style = MaterialTheme.typography.titleMedium,
+                    text = "1. Em qualquer post no app do X, toque em Compartilhar → Salvar no Acervo: ele salva na hora num painel rápido e devolve você ao X.\n" +
+                        "2. Ou conecte sua sessão abaixo uma única vez: tudo o que você salvar nos favoritos do app do X entra sozinho no Acervo.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (estado.sessaoXConectada) {
+                        Icon(
+                            Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Text(
+                        text = if (estado.sessaoXConectada) "Sessão do X conectada" else "Conectar favoritos do X",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
                 Text(
                     text = if (estado.sessaoXConectada) {
-                        "Os cookies permanecem somente neste aparelho. O Acervo usa a sua sessão para buscar os itens salvos sem API paga."
+                        "Os cookies ficam só neste aparelho. Puxe a Galeria para baixo ou aguarde a sincronização automática para trazer novos itens salvos."
                     } else {
-                        "Toque em “Abrir X.com” abaixo, faça login na sua conta e aguarde a lista de Itens salvos carregar uma vez."
+                        "Entre uma vez na sua conta do X. Assim que os Itens salvos carregarem, o Acervo captura a sessão, fecha a tela sozinho e já importa tudo."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (estado.ultimoResumoX.isNotBlank()) {
-                    Text(estado.ultimoResumoX, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        estado.ultimoResumoX,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = { mostrarWebView = true },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(if (estado.sessaoXConectada) "Reconectar X.com" else "Abrir X.com")
-                    }
                     if (estado.sessaoXConectada) {
                         Button(
                             onClick = onImportarAgora,
@@ -167,21 +255,47 @@ fun TelaImportarX(
                         ) {
                             Text("Importar agora")
                         }
+                        OutlinedButton(
+                            onClick = { modoWebView = ModoWebViewX.NAVEGAR_FEED },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Abrir feed do X")
+                        }
+                    } else {
+                        Button(
+                            onClick = { modoWebView = ModoWebViewX.CONECTAR_SESSAO },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Conectar conta do X")
+                        }
                     }
                 }
 
                 if (estado.sessaoXConectada) {
-                    OutlinedButton(
-                        onClick = onDesconectar,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Desconectar sessão do X")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = { modoWebView = ModoWebViewX.CONECTAR_SESSAO },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Reconectar sessão")
+                        }
+                        TextButton(
+                            onClick = onDesconectar,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Desconectar", color = MaterialTheme.colorScheme.error)
+                        }
                     }
                 }
             }
         }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -190,10 +304,10 @@ fun TelaImportarX(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Importação automática em segundo plano", style = MaterialTheme.typography.titleSmall)
+                    Text("Importação automática", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "Busca novos itens salvos no X e sincroniza com o Cloudflare D1 a cada 6 horas quando conectado.",
+                        "Busca novos itens salvos no X e sincroniza com o Cloudflare D1 a cada hora quando houver rede.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -210,7 +324,10 @@ fun TelaImportarX(
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun WebViewX(
+    urlInicial: String,
+    autoIrParaBookmarks: Boolean,
     onSessaoCapturada: (String, Map<String, String>) -> Unit,
+    onSalvarPostFeed: (String, String, String, String) -> Unit,
     onProgresso: (Int) -> Unit,
     onErro: (String?) -> Unit,
     onWebViewPronta: (WebView) -> Unit,
@@ -230,13 +347,14 @@ private fun WebViewX(
 
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
-                settings.useWideViewPort = false
-                settings.loadWithOverviewMode = false
+                // Viewport móvel padrão para renderizar o X sem cortes e com espaço vertical adequado
+                settings.useWideViewPort = true
+                settings.loadWithOverviewMode = true
+                settings.textZoom = 100
                 settings.javaScriptCanOpenWindowsAutomatically = true
                 settings.setSupportMultipleWindows(false)
                 settings.cacheMode = WebSettings.LOAD_DEFAULT
                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                // Mantém a versão real do Chromium do aparelho, removendo apenas o marcador "; wv".
                 settings.userAgentString = settings.userAgentString
                     .replace("; wv)", ")")
                     .replace("Version/4.0 ", "")
@@ -254,6 +372,11 @@ private fun WebViewX(
                             } catch (_: Exception) {
                             }
                         }
+
+                        @JavascriptInterface
+                        fun onSalvarPostFeed(url: String, autor: String, texto: String, imagem: String) {
+                            post { onSalvarPostFeed(url, autor, texto, imagem) }
+                        }
                     },
                     "AcervoXBridge",
                 )
@@ -264,25 +387,32 @@ private fun WebViewX(
                     }
                 }
 
+                var redirecionouParaBookmarks = false
+
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                         val scheme = request?.url?.scheme?.lowercase().orEmpty()
-                        // Bloqueia deep links (twitter://, intent://) para manter a navegação dentro da WebView.
                         return scheme != "http" && scheme != "https"
                     }
 
                     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                         super.onPageStarted(view, url, favicon)
                         onErro(null)
-                        if (url != null && url.contains("/bookmarks")) {
+                        if (url != null && url.contains("x.com")) {
                             view?.evaluateJavascript(ImportadorX.SCRIPT_CAPTURA_JS, null)
                         }
                     }
 
                     override fun onPageFinished(view: WebView?, url: String?) {
                         super.onPageFinished(view, url)
-                        if (url != null && url.contains("/bookmarks")) {
+                        if (url != null && url.contains("x.com")) {
                             view?.evaluateJavascript(ImportadorX.SCRIPT_CAPTURA_JS, null)
+                            view?.evaluateJavascript(ImportadorX.SCRIPT_BOTAO_FEED_JS, null)
+                            // Se acabou de fazer login e caiu na home, vai automaticamente para /i/bookmarks
+                            if (autoIrParaBookmarks && !redirecionouParaBookmarks && url.contains("/home")) {
+                                redirecionouParaBookmarks = true
+                                view?.loadUrl("https://x.com/i/bookmarks")
+                            }
                         }
                         cm.flush()
                     }
@@ -300,7 +430,7 @@ private fun WebViewX(
                 }
 
                 onWebViewPronta(this)
-                loadUrl("https://x.com/", mapOf("X-Requested-With" to ""))
+                loadUrl(urlInicial, mapOf("X-Requested-With" to ""))
             }
         },
     )

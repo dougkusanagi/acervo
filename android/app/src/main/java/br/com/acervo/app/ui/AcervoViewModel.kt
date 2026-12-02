@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.acervo.app.data.BancoLocal
+import br.com.acervo.app.data.BuscadorMetadados
 import br.com.acervo.app.data.Categoria
 import br.com.acervo.app.data.CloudflareD1Client
 import br.com.acervo.app.data.ConfigNuvem
@@ -28,6 +29,7 @@ import kotlinx.coroutines.withContext
 data class EstadoUi(
     val conta: Conta? = null,
     val links: List<LinkItem> = emptyList(),
+    val linksParaTriagem: List<LinkItem> = emptyList(),
     val categorias: List<Categoria> = emptyList(),
     val resumo: ResumoDashboard = ResumoDashboard(),
     val busca: String = "",
@@ -38,6 +40,7 @@ data class EstadoUi(
     val configNuvem: ConfigNuvem = ConfigNuvem("", "", ""),
     val ultimaSync: String = "",
     val carregando: Boolean = false,
+    val atualizando: Boolean = false,
     val mensagem: String? = null,
     val erro: String? = null,
     val linkExcluidoRecenteId: Long? = null,
@@ -79,7 +82,15 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
             if (conta != null) {
                 recarregarDados(conta.id)
                 SyncWorker.agendar(getApplication(), prefs.syncAutomaticaX)
+                sincronizarSilencioso()
             }
+        }
+    }
+
+    fun recarregarAoRetomar() {
+        val cid = _estado.value.conta?.id ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            recarregarDados(cid)
         }
     }
 
@@ -229,6 +240,7 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(
                 conta = null,
                 links = emptyList(),
+                linksParaTriagem = emptyList(),
                 categorias = emptyList(),
                 resumo = ResumoDashboard(),
             )
@@ -256,7 +268,7 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
     fun salvarLinkManual(url: String, titulo: String = "", categoriaId: Long? = null, origem: String = "manual") {
         val cid = _estado.value.conta?.id ?: return
         viewModelScope.launch {
-            val (_, resultado) = withContext(Dispatchers.IO) {
+            val (savedId, resultado) = withContext(Dispatchers.IO) {
                 banco.salvarLink(
                     contaId = cid,
                     urlBruta = url,
@@ -274,6 +286,43 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
             }
             val err = if (resultado == "invalido") "Isso não parece um link válido." else null
             _estado.update { it.copy(mensagem = msg, erro = err, linkCompartilhadoPendente = null) }
+
+            if (savedId != null && (resultado == "criado" || resultado == "restaurado")) {
+                launch(Dispatchers.IO) {
+                    val meta = BuscadorMetadados.buscar(url)
+                    if (meta != null) {
+                        banco.atualizarMetadadosLink(cid, savedId, meta)
+                        recarregarDados(cid)
+                    }
+                    sincronizarSilenciosoInterno(cid)
+                }
+            }
+        }
+    }
+
+    fun salvarPostDaWebView(url: String, autor: String, texto: String, imagem: String) {
+        val cid = _estado.value.conta?.id ?: return
+        viewModelScope.launch {
+            val (_, resultado) = withContext(Dispatchers.IO) {
+                banco.salvarLink(
+                    contaId = cid,
+                    urlBruta = url,
+                    origem = "x_salvos",
+                    restaurar = true,
+                    titulo = autor,
+                    texto = texto,
+                    autor = autor,
+                    imagem = imagem,
+                ).also { recarregarDados(cid) }
+            }
+            val msg = when (resultado) {
+                "criado", "restaurado" -> "Post salvo no Acervo."
+                "existente" -> "Este post já está no Acervo."
+                else -> null
+            }
+            if (msg != null) {
+                _estado.update { it.copy(mensagem = msg) }
+            }
             if (resultado == "criado" || resultado == "restaurado") {
                 sincronizarSilencioso()
             }
@@ -282,9 +331,16 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
 
     fun mudarCategoriaLink(linkId: Long, categoriaId: Long?) {
         val cid = _estado.value.conta?.id ?: return
-        viewModelScope.launch(Dispatchers.IO) {
-            banco.mudarCategoriaLink(cid, linkId, categoriaId)
-            recarregarDados(cid)
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                banco.mudarCategoriaLink(cid, linkId, categoriaId)
+                recarregarDados(cid)
+            }
+            val nomeCat = _estado.value.categorias.firstOrNull { it.id == categoriaId }?.nome
+            _estado.update {
+                it.copy(mensagem = if (nomeCat != null) "Movido para $nomeCat." else "Categoria removida.")
+            }
+            sincronizarSilencioso()
         }
     }
 
@@ -296,6 +352,7 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
                 recarregarDados(cid)
             }
             _estado.update { it.copy(mensagem = "Link removido.", linkExcluidoRecenteId = linkId) }
+            sincronizarSilencioso()
         }
     }
 
@@ -307,6 +364,7 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
                 recarregarDados(cid)
             }
             _estado.update { it.copy(mensagem = "Link restaurado.", linkExcluidoRecenteId = null) }
+            sincronizarSilencioso()
         }
     }
 
@@ -352,6 +410,59 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /**
+     * Atualização unificada (Pull-to-Refresh ou botão Sincronizar na Galeria):
+     * 1) Se o X estiver conectado, importa novos itens salvos;
+     * 2) Se o Cloudflare D1 estiver configurado, sincroniza bidirecionalmente.
+     */
+    fun atualizarTudo() {
+        val cid = _estado.value.conta?.id ?: return
+        viewModelScope.launch {
+            _estado.update { it.copy(atualizando = true, carregando = true, erro = null) }
+            val partes = mutableListOf<String>()
+            var erroEncontrado: String? = null
+
+            withContext(Dispatchers.IO) {
+                if (prefs.lerSessaoX() != null) {
+                    val resX = ImportadorX.importar(cid, banco, prefs, maxPaginas = 3)
+                    if (resX.erro != null) {
+                        erroEncontrado = resX.erro
+                    } else if (resX.criados > 0) {
+                        partes.add("${resX.criados} novos do X")
+                    }
+                }
+
+                val cfg = prefs.lerConfigNuvem()
+                if (cfg.ativo) {
+                    try {
+                        val r = CloudflareD1Client(cfg).sincronizarConta(cid, banco, prefs)
+                        if (r.linksEnviados > 0 || r.linksRecebidos > 0) {
+                            partes.add("${r.linksEnviados} enviados, ${r.linksRecebidos} recebidos")
+                        }
+                    } catch (e: ErroD1) {
+                        erroEncontrado = e.message ?: "Falha ao sincronizar com D1."
+                    }
+                } else if (prefs.lerSessaoX() == null) {
+                    erroEncontrado = "Configure o Cloudflare D1 ou conecte sua sessão do X."
+                }
+                recarregarDados(cid)
+            }
+
+            _estado.update {
+                it.copy(
+                    atualizando = false,
+                    carregando = false,
+                    ultimaSync = prefs.ultimaSync(cid),
+                    ultimoResumoX = prefs.ultimoResumoX(),
+                    erro = erroEncontrado,
+                    mensagem = if (erroEncontrado == null) {
+                        if (partes.isEmpty()) "Tudo atualizado." else "Atualizado: ${partes.joinToString(" · ")}."
+                    } else null,
+                )
+            }
+        }
+    }
+
     fun sincronizarAgora() {
         val cid = _estado.value.conta?.id ?: return
         val cfg = prefs.lerConfigNuvem()
@@ -386,27 +497,35 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun sincronizarSilencioso() {
         val cid = _estado.value.conta?.id ?: return
-        val cfg = prefs.lerConfigNuvem()
-        if (!cfg.ativo) return
         viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val r = CloudflareD1Client(cfg).sincronizarConta(cid, banco, prefs)
-                recarregarDados(cid)
-                _estado.update { it.copy(ultimaSync = r.sincronizadoEm) }
-            } catch (_: Exception) {
-            }
+            sincronizarSilenciosoInterno(cid)
         }
     }
 
-    fun registrarSessaoX(urlTemplate: String, headers: Map<String, String>) {
+    private fun sincronizarSilenciosoInterno(cid: String) {
+        val cfg = prefs.lerConfigNuvem()
+        if (!cfg.ativo) return
+        try {
+            val r = CloudflareD1Client(cfg).sincronizarConta(cid, banco, prefs)
+            recarregarDados(cid)
+            _estado.update { it.copy(ultimaSync = r.sincronizadoEm) }
+        } catch (_: Exception) {
+        }
+    }
+
+    fun registrarSessaoX(urlTemplate: String, headers: Map<String, String>, importarAutomaticamente: Boolean = true) {
         val sessao = SessaoXCapturada(urlTemplate, headers, Seguranca.agoraIso())
         prefs.salvarSessaoX(sessao)
         _estado.update {
             it.copy(
                 sessaoXConectada = true,
                 sessaoXCapturadaEm = sessao.capturadoEm,
-                mensagem = "Sessão do X conectada! Você já pode importar seus itens salvos.",
+                mensagem = if (importarAutomaticamente) "Sessão conectada! Importando seus itens salvos…"
+                else "Sessão do X conectada!",
             )
+        }
+        if (importarAutomaticamente) {
+            importarItensSalvosX()
         }
     }
 
@@ -451,8 +570,19 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
             semCategoria = st.filtroSemCategoria,
             apenasRevisar = st.filtroRevisar,
         )
+        val revisar = banco.listarLinks(contaId = contaId, apenasRevisar = true, limite = 50)
+        val semCat = banco.listarLinks(contaId = contaId, semCategoria = true, limite = 50)
+        val vistos = HashSet<Long>()
+        val triagem = (revisar + semCat).filter { vistos.add(it.id) }
         val cats = banco.listarCategorias(contaId)
         val resumo = banco.resumoDashboard(contaId)
-        _estado.update { it.copy(links = links, categorias = cats, resumo = resumo) }
+        _estado.update {
+            it.copy(
+                links = links,
+                linksParaTriagem = triagem,
+                categorias = cats,
+                resumo = resumo,
+            )
+        }
     }
 }

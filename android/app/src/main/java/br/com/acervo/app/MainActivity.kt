@@ -5,32 +5,58 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Label
+import androidx.compose.material.icons.automirrored.filled.Label
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import br.com.acervo.app.data.TemaApp
 import br.com.acervo.app.ui.AcervoTheme
 import br.com.acervo.app.ui.AcervoViewModel
-import br.com.acervo.app.ui.DialogSalvarLink
+import br.com.acervo.app.ui.DrawerAdicionarLink
 import br.com.acervo.app.ui.TelaAuth
 import br.com.acervo.app.ui.TelaCategorias
 import br.com.acervo.app.ui.TelaConexoes
@@ -40,6 +66,7 @@ import br.com.acervo.app.ui.TelaImportarX
 class MainActivity : ComponentActivity() {
     private val vm: AcervoViewModel by viewModels()
 
+    @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         processarIntentCompartilhado(intent)
@@ -47,7 +74,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             val estado by vm.estado.collectAsState()
             val snackbarHostState = remember { SnackbarHostState() }
+            // 0 = Galeria, 1 = Categorias (via drawer), 2 = X.com, 3 = Conexões (via drawer)
             var abaSelecionada by remember { mutableIntStateOf(0) }
+            var telaCheiaWebView by remember { mutableStateOf(false) }
+            var buscaAberta by remember { mutableStateOf(false) }
+            var drawerAdicionarAberto by remember { mutableStateOf(false) }
+            var drawerMenuAberto by remember { mutableStateOf(false) }
 
             LaunchedEffect(estado.mensagem, estado.erro, estado.linkExcluidoRecenteId) {
                 val texto = estado.erro ?: estado.mensagem ?: return@LaunchedEffect
@@ -66,7 +98,10 @@ class MainActivity : ComponentActivity() {
 
             AcervoTheme(tema = estado.tema) {
                 if (estado.conta == null) {
-                    Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { padding ->
+                    Scaffold(
+                        containerColor = MaterialTheme.colorScheme.background,
+                        snackbarHost = { SnackbarHost(snackbarHostState) },
+                    ) { padding ->
                         Box(modifier = Modifier.padding(padding)) {
                             TelaAuth(
                                 estado = estado,
@@ -78,32 +113,32 @@ class MainActivity : ComponentActivity() {
                     }
                 } else {
                     Scaffold(
+                        containerColor = MaterialTheme.colorScheme.background,
                         snackbarHost = { SnackbarHost(snackbarHostState) },
                         bottomBar = {
-                            NavigationBar {
-                                NavigationBarItem(
-                                    selected = abaSelecionada == 0,
-                                    onClick = { abaSelecionada = 0 },
-                                    icon = { Icon(Icons.Default.Dashboard, contentDescription = null) },
-                                    label = { Text("Galeria") },
-                                )
-                                NavigationBarItem(
-                                    selected = abaSelecionada == 1,
-                                    onClick = { abaSelecionada = 1 },
-                                    icon = { Icon(Icons.Default.Label, contentDescription = null) },
-                                    label = { Text("Categorias") },
-                                )
-                                NavigationBarItem(
-                                    selected = abaSelecionada == 2,
-                                    onClick = { abaSelecionada = 2 },
-                                    icon = { Icon(Icons.Default.CloudDownload, contentDescription = null) },
-                                    label = { Text("X.com") },
-                                )
-                                NavigationBarItem(
-                                    selected = abaSelecionada == 3,
-                                    onClick = { abaSelecionada = 3 },
-                                    icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                                    label = { Text("Conexões") },
+                            if (!telaCheiaWebView) {
+                                BarraInferiorCompacta(
+                                    abaSelecionada = abaSelecionada,
+                                    buscaAberta = buscaAberta,
+                                    onGaleria = {
+                                        abaSelecionada = 0
+                                        buscaAberta = false
+                                    },
+                                    onBuscar = {
+                                        if (abaSelecionada == 0 && buscaAberta) {
+                                            buscaAberta = false
+                                            vm.atualizarBusca("")
+                                        } else {
+                                            abaSelecionada = 0
+                                            buscaAberta = true
+                                        }
+                                    },
+                                    onAdicionar = { drawerAdicionarAberto = true },
+                                    onX = {
+                                        abaSelecionada = 2
+                                        buscaAberta = false
+                                    },
+                                    onMenu = { drawerMenuAberto = true },
                                 )
                             }
                         },
@@ -112,14 +147,13 @@ class MainActivity : ComponentActivity() {
                             when (abaSelecionada) {
                                 0 -> TelaGaleria(
                                     estado = estado,
+                                    buscaAberta = buscaAberta,
+                                    onFecharBusca = { buscaAberta = false },
                                     onBuscar = vm::atualizarBusca,
                                     onFiltrarCategoria = vm::filtrarCategoria,
-                                    onSalvarLink = { url, titulo, catId ->
-                                        vm.salvarLinkManual(url, titulo, catId, origem = "manual")
-                                    },
                                     onMudarCategoria = vm::mudarCategoriaLink,
                                     onExcluirLink = vm::excluirLink,
-                                    onSincronizar = vm::sincronizarAgora,
+                                    onAtualizarTudo = vm::atualizarTudo,
                                 )
                                 1 -> TelaCategorias(
                                     estado = estado,
@@ -130,9 +164,11 @@ class MainActivity : ComponentActivity() {
                                 2 -> TelaImportarX(
                                     estado = estado,
                                     onSessaoCapturada = vm::registrarSessaoX,
+                                    onSalvarPostFeed = vm::salvarPostDaWebView,
                                     onDesconectar = vm::desconectarSessaoX,
                                     onImportarAgora = vm::importarItensSalvosX,
                                     onAlterarAuto = vm::alterarSyncAutomaticaX,
+                                    onModoTelaCheia = { telaCheiaWebView = it },
                                 )
                                 3 -> TelaConexoes(
                                     estado = estado,
@@ -145,8 +181,20 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    if (drawerAdicionarAberto) {
+                        DrawerAdicionarLink(
+                            urlInicial = "",
+                            categorias = estado.categorias,
+                            onDismiss = { drawerAdicionarAberto = false },
+                            onSalvar = { url, titulo, catId ->
+                                vm.salvarLinkManual(url, titulo, catId, origem = "manual")
+                                drawerAdicionarAberto = false
+                            },
+                        )
+                    }
+
                     estado.linkCompartilhadoPendente?.let { urlCompartilhada ->
-                        DialogSalvarLink(
+                        DrawerAdicionarLink(
                             urlInicial = urlCompartilhada,
                             categorias = estado.categorias,
                             onDismiss = vm::limparLinkCompartilhado,
@@ -155,9 +203,69 @@ class MainActivity : ComponentActivity() {
                             },
                         )
                     }
+
+                    if (drawerMenuAberto) {
+                        ModalBottomSheet(
+                            onDismissRequest = { drawerMenuAberto = false },
+                            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .navigationBarsPadding()
+                                    .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text("Menu", style = MaterialTheme.typography.titleLarge)
+                                Spacer(Modifier.height(4.dp))
+                                ItemMenuDrawer(
+                                    rotulo = "Categorias (${estado.categorias.size})",
+                                    selecionado = abaSelecionada == 1,
+                                    icone = { Icon(Icons.AutoMirrored.Filled.Label, contentDescription = null) },
+                                    onClick = {
+                                        abaSelecionada = 1
+                                        drawerMenuAberto = false
+                                    },
+                                )
+                                ItemMenuDrawer(
+                                    rotulo = "Conexões e conta",
+                                    selecionado = abaSelecionada == 3,
+                                    icone = { Icon(Icons.Default.Settings, contentDescription = null) },
+                                    onClick = {
+                                        abaSelecionada = 3
+                                        drawerMenuAberto = false
+                                    },
+                                )
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                )
+                                Text(
+                                    "Tema",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TemaApp.entries.forEach { opcao ->
+                                        FilterChip(
+                                            selected = estado.tema == opcao,
+                                            onClick = { vm.alterarTema(opcao) },
+                                            label = { Text(opcao.rotulo) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        vm.recarregarAoRetomar()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -171,6 +279,116 @@ class MainActivity : ComponentActivity() {
             if (texto.isNotBlank()) {
                 vm.receberLinkCompartilhado(texto)
             }
+        }
+    }
+}
+
+@Composable
+private fun BarraInferiorCompacta(
+    abaSelecionada: Int,
+    buscaAberta: Boolean,
+    onGaleria: () -> Unit,
+    onBuscar: () -> Unit,
+    onAdicionar: () -> Unit,
+    onX: () -> Unit,
+    onMenu: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+    ) {
+        Column(modifier = Modifier.navigationBarsPadding()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.SpaceAround,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onGaleria) {
+                    Icon(
+                        Icons.Default.Home,
+                        contentDescription = "Galeria",
+                        tint = if (abaSelecionada == 0 && !buscaAberta) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(25.dp),
+                    )
+                }
+                IconButton(onClick = onBuscar) {
+                    val buscaAtiva = abaSelecionada == 0 && buscaAberta
+                    Icon(
+                        if (buscaAtiva) Icons.Default.Close else Icons.Default.Search,
+                        contentDescription = if (buscaAtiva) "Fechar busca" else "Buscar",
+                        tint = if (buscaAtiva) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(25.dp),
+                    )
+                }
+                Surface(
+                    onClick = onAdicionar,
+                    shape = RoundedCornerShape(11.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(width = 44.dp, height = 34.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Default.Add,
+                            contentDescription = "Adicionar link",
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+                IconButton(onClick = onX) {
+                    Icon(
+                        Icons.Default.BookmarkBorder,
+                        contentDescription = "X.com",
+                        tint = if (abaSelecionada == 2) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+                IconButton(onClick = onMenu) {
+                    Icon(
+                        Icons.Default.Menu,
+                        contentDescription = "Menu",
+                        tint = if (abaSelecionada == 1 || abaSelecionada == 3) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(25.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ItemMenuDrawer(
+    rotulo: String,
+    selecionado: Boolean,
+    icone: @Composable () -> Unit,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (selecionado) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            icone()
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = rotulo,
+                style = MaterialTheme.typography.titleSmall,
+                color = if (selecionado) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            )
         }
     }
 }

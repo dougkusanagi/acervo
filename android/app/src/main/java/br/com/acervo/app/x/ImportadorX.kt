@@ -4,8 +4,10 @@ import android.webkit.CookieManager
 import br.com.acervo.app.data.BancoLocal
 import br.com.acervo.app.data.Preferencias
 import br.com.acervo.app.data.SessaoXCapturada
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLDecoder
@@ -86,10 +88,118 @@ object ImportadorX {
         })();
     """.trimIndent()
 
+    /**
+     * Injeta um botão compacto "Salvar no Acervo" na barra de ações de cada post no feed da WebView do X,
+     * já que o layout mobile do X costuma esconder o botão de bookmark no feed principal.
+     */
+    val SCRIPT_BOTAO_FEED_JS: String = """
+        (function() {
+          if (window.__acervoFeedBtnInstalled) return;
+          window.__acervoFeedBtnInstalled = true;
+
+          function extrairPostDoArtigo(art) {
+            var linkStatus = art.querySelector('a[href*="/status/"]');
+            if (!linkStatus) return null;
+            var href = linkStatus.getAttribute('href') || '';
+            var m = href.match(/\/([^\/]+)\/status\/(\d+)/);
+            if (!m) return null;
+            var handle = m[1];
+            var id = m[2];
+            var url = 'https://x.com/' + handle + '/status/' + id;
+            var nomeEl = art.querySelector('[data-testid="User-Name"] span');
+            var nome = nomeEl ? (nomeEl.textContent || '').trim() : '';
+            var autor = nome && nome !== '@' + handle ? nome + ' (@' + handle + ')' : '@' + handle;
+            var textoEl = art.querySelector('[data-testid="tweetText"]');
+            var texto = textoEl ? (textoEl.innerText || '').trim() : '';
+            var imgEl = art.querySelector('[data-testid="tweetPhoto"] img, video[poster]');
+            var imagem = imgEl ? (imgEl.getAttribute('src') || imgEl.getAttribute('poster') || '') : '';
+            return { url: url, autor: autor, texto: texto, imagem: imagem };
+          }
+
+          function adicionarBotoes() {
+            var artigos = document.querySelectorAll('article[data-testid="tweet"]');
+            artigos.forEach(function(art) {
+              if (art.dataset.acervoBtn) return;
+              var barra = art.querySelector('[role="group"]');
+              if (!barra) return;
+              art.dataset.acervoBtn = '1';
+
+              var btn = document.createElement('button');
+              btn.type = 'button';
+              btn.setAttribute('aria-label', 'Salvar no Acervo');
+              btn.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;gap:4px;margin-left:6px;padding:4px 9px;border-radius:999px;border:1px solid rgba(168,60,24,0.38);background:rgba(168,60,24,0.10);color:#a83c18;font:600 12px/1 system-ui,sans-serif;cursor:pointer;min-height:28px;flex:none;';
+              btn.textContent = '+ Acervo';
+
+              btn.addEventListener('click', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                var dados = extrairPostDoArtigo(art);
+                if (!dados || !window.AcervoXBridge || !window.AcervoXBridge.onSalvarPostFeed) return;
+                window.AcervoXBridge.onSalvarPostFeed(dados.url, dados.autor, dados.texto, dados.imagem);
+                btn.textContent = 'Salvo';
+                btn.style.background = '#a83c18';
+                btn.style.color = '#fffdf8';
+                btn.style.borderColor = '#a83c18';
+              }, true);
+
+              barra.appendChild(btn);
+            });
+          }
+
+          var obs = new MutationObserver(function() { adicionarBotoes(); });
+          if (document.body) {
+            obs.observe(document.body, { childList: true, subtree: true });
+            adicionarBotoes();
+          }
+          setInterval(adicionarBotoes, 1200);
+        })();
+    """.trimIndent()
+
+    private val STATUS_X_ID = Regex("^https://(?:x|twitter)\\.com/[^/]+/status/(\\d+)", RegexOption.IGNORE_CASE)
+    private const val CREATE_BOOKMARK_QUERY_ID = "aoDbu3RHznuiSkQ9aNM67Q"
+
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
         .build()
+
+    /**
+     * Tenta marcar o post como favorito (bookmark) na conta do X usando a sessão conectada no aparelho.
+     * Falha silenciosamente se a sessão não estiver conectada ou se o X recusar a requisição interna.
+     */
+    fun favoritarPost(url: String, prefs: Preferencias): Boolean {
+        val id = STATUS_X_ID.find(url)?.groupValues?.getOrNull(1) ?: return false
+        val sessao = prefs.lerSessaoX() ?: return false
+        val cookies = try {
+            CookieManager.getInstance().getCookie("https://x.com").orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
+        if (cookies.isBlank()) return false
+
+        val payload = JSONObject().apply {
+            put("variables", JSONObject().put("tweet_id", id))
+            put("queryId", CREATE_BOOKMARK_QUERY_ID)
+        }.toString()
+
+        val reqBuilder = Request.Builder()
+            .url("https://x.com/i/api/graphql/$CREATE_BOOKMARK_QUERY_ID/CreateBookmark")
+            .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .header("Cookie", cookies)
+            .header("Accept", "*/*")
+            .header("Content-Type", "application/json")
+            .header("Origin", "https://x.com")
+            .header("Referer", url)
+        sessao.headers.forEach { (k, v) ->
+            if (v.isNotBlank()) reqBuilder.header(k, v)
+        }
+
+        return try {
+            http.newCall(reqBuilder.build()).execute().use { resp -> resp.isSuccessful }
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     fun importar(
         contaId: String,
@@ -275,17 +385,53 @@ object ImportadorX {
             else -> nome
         }
         val url = if (handle.isNotBlank()) "https://x.com/$handle/status/$id" else "https://x.com/i/status/$id"
-        val texto = result.optJSONObject("note_tweet")
+        val textoBase = result.optJSONObject("note_tweet")
             ?.optJSONObject("note_tweet_results")
             ?.optJSONObject("result")
             ?.optString("text").orEmpty()
             .ifBlank { legacy.optString("full_text", "") }
+            .trim()
 
         val media: JSONArray? = legacy.optJSONObject("extended_entities")?.optJSONArray("media")
             ?: legacy.optJSONObject("entities")?.optJSONArray("media")
-        val imagem = media?.optJSONObject(0)?.optString("media_url_https").orEmpty()
+        var imagem = media?.optJSONObject(0)?.optString("media_url_https").orEmpty()
         val publicadoEm = legacy.optString("created_at", "").takeIf { it.isNotBlank() }
 
-        return PostX(id = id, url = url, autor = autor, texto = texto, imagem = imagem, publicadoEm = publicadoEm)
+        val partes = mutableListOf<String>()
+        if (textoBase.isNotBlank()) partes.add(textoBase)
+        if (media != null) {
+            val alts = (0 until media.length())
+                .mapNotNull { media.optJSONObject(it)?.optString("ext_alt_text", "")?.trim()?.takeIf { s -> s.isNotBlank() } }
+            if (alts.isNotEmpty()) partes.add("Descrição da imagem: ${alts.joinToString(" | ")}")
+        }
+        val quotedRaw = result.optJSONObject("quoted_status_result")?.optJSONObject("result")
+        val quoted = if (quotedRaw?.optString("__typename") == "TweetWithVisibilityResults") {
+            quotedRaw.optJSONObject("tweet")
+        } else {
+            quotedRaw
+        }
+        val quotedLegacy = quoted?.optJSONObject("legacy")
+        val quotedText = quoted?.optJSONObject("note_tweet")
+            ?.optJSONObject("note_tweet_results")
+            ?.optJSONObject("result")
+            ?.optString("text").orEmpty()
+            .ifBlank { quotedLegacy?.optString("full_text", "").orEmpty() }
+            .trim()
+        if (quotedText.isNotBlank()) {
+            val qHandle = quoted?.optJSONObject("core")
+                ?.optJSONObject("user_results")
+                ?.optJSONObject("result")
+                ?.optJSONObject("legacy")
+                ?.optString("screen_name").orEmpty()
+            val prefixo = if (qHandle.isNotBlank()) "Citando @$qHandle: " else "Post citado: "
+            partes.add(prefixo + quotedText)
+            if (imagem.isBlank()) {
+                val qMedia = quotedLegacy?.optJSONObject("extended_entities")?.optJSONArray("media")
+                    ?: quotedLegacy?.optJSONObject("entities")?.optJSONArray("media")
+                imagem = qMedia?.optJSONObject(0)?.optString("media_url_https").orEmpty()
+            }
+        }
+
+        return PostX(id = id, url = url, autor = autor, texto = partes.joinToString("\n\n"), imagem = imagem, publicadoEm = publicadoEm)
     }
 }
