@@ -6,8 +6,8 @@
 <title>{% block titulo %}Acervo{% endblock %}</title>
 <meta name="theme-color" content="#f4f1ea">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" href="/static/icone.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/static/icone-192.png">
+<link rel="icon" href="{{ estatico('icone.svg') }}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{ estatico('icone-192.png') }}">
 <script>
 (function () {
   var t = 'system';
@@ -35,7 +35,7 @@
 
 {% if not sem_menu %}
 <header class="topo">
-  <a class="marca" href="/"><img src="/static/icone.svg" alt="" width="26" height="26">Acervo</a>
+  <a class="marca" href="/"><img src="{{ estatico('icone.svg') }}" alt="" width="26" height="26">Acervo</a>
   <nav class="nav-larga" aria-label="Principal">
     <a href="/" {% if secao == 'galeria' %}aria-current="page"{% endif %}>Galeria</a>
     <a href="/categorias" {% if secao == 'categorias' %}aria-current="page"{% endif %}>Categorias</a>
@@ -45,11 +45,12 @@
     {{ tema('topo') }}
     <form method="post" action="/sair"><button class="botao botao-fantasma" type="submit">Sair</button></form>
   </div>
-  <button class="botao botao-fantasma nav-estreita" type="button" data-abrir-menu aria-haspopup="dialog">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Menu
-  </button>
 </header>
-<dialog class="menu" id="menu" aria-label="Menu">
+<dialog class="menu drawer-lateral" id="menu" aria-label="Menu">
+  <div class="drawer-topo">
+    <strong>Menu</strong>
+    <form method="dialog"><button class="icone" type="submit" aria-label="Fechar menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></form>
+  </div>
   <nav aria-label="Principal">
     <a href="/" {% if secao == 'galeria' %}aria-current="page"{% endif %}>Galeria</a>
     <a href="/categorias" {% if secao == 'categorias' %}aria-current="page"{% endif %}>Categorias</a>
@@ -57,8 +58,43 @@
   </nav>
   <div class="menu-tema"><span>Tema</span>{{ tema('menu') }}</div>
   <form method="post" action="/sair"><button class="botao" type="submit">Sair</button></form>
-  <form method="dialog"><button class="botao botao-fantasma" type="submit">Fechar menu</button></form>
 </dialog>
+
+<dialog class="drawer-baixo" id="drawer-adicionar" aria-label="Adicionar link">
+  <div class="drawer-alca" aria-hidden="true"></div>
+  <div class="drawer-topo">
+    <strong>Adicionar link</strong>
+    <form method="dialog"><button class="icone" type="submit" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></form>
+  </div>
+  <form class="form-adicionar-mobile" method="get" action="/compartilhar">
+    <input type="hidden" name="de" value="galeria">
+    <label class="so-leitor" for="mobile-novo-url">Link para salvar</label>
+    <div class="linha-colar">
+      <input id="mobile-novo-url" name="url" type="url" inputmode="url" required placeholder="https://x.com/… ou qualquer link">
+      <button class="botao" type="button" data-colar-link>Colar</button>
+    </div>
+    <button class="botao botao-principal" type="submit">Salvar link</button>
+  </form>
+</dialog>
+
+<nav class="nav-inferior" aria-label="Navegação inferior">
+  <a href="/" class="nav-item" {% if secao == 'galeria' %}aria-current="page"{% endif %} aria-label="Galeria">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1z"/></svg>
+  </a>
+  <button type="button" class="nav-item" data-abrir-busca aria-label="Buscar" aria-expanded="false">
+    <svg class="icone-busca" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <svg class="icone-fechar" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+  </button>
+  <button type="button" class="nav-item nav-item-add" data-abrir-adicionar aria-label="Adicionar link">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+  <a href="/categorias" class="nav-item" {% if secao == 'categorias' %}aria-current="page"{% endif %} aria-label="Categorias">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82Z"/><circle cx="7" cy="7" r="1.5" fill="currentColor" stroke="none"/></svg>
+  </a>
+  <button type="button" class="nav-item" data-abrir-menu aria-label="Mais opções" aria-haspopup="dialog">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
+</nav>
 {% endif %}
 
 <main class="{% block classe_main %}{% endblock %}">

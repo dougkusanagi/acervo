@@ -31,10 +31,74 @@ midiaEscura.addEventListener('change', () => {
   if ((raiz.dataset.temaEscolhido || 'system') === 'system') { raiz.dataset.theme = temaResolvido('system'); marcarTema('system'); }
 });
 
-// Menu do celular. O <dialog> devolve o foco ao botão ao fechar.
+// Menu lateral (drawer) e drawer de adicionar link no celular.
 const menu = document.getElementById('menu');
 document.querySelector('[data-abrir-menu]')?.addEventListener('click', () => menu.showModal());
 menu?.addEventListener('click', (e) => { if (e.target === menu) menu.close(); });
+
+const drawerAdicionar = document.getElementById('drawer-adicionar');
+const inputMobileUrl = document.getElementById('mobile-novo-url');
+document.querySelector('[data-abrir-adicionar]')?.addEventListener('click', () => {
+  drawerAdicionar?.showModal();
+  inputMobileUrl?.focus();
+});
+drawerAdicionar?.addEventListener('click', (e) => { if (e.target === drawerAdicionar) drawerAdicionar.close(); });
+document.querySelector('[data-colar-link]')?.addEventListener('click', async () => {
+  if (!inputMobileUrl) return;
+  try {
+    const texto = (await navigator.clipboard.readText()).trim();
+    if (!texto) { avisar('A área de transferência está vazia.'); return; }
+    inputMobileUrl.value = texto;
+    inputMobileUrl.focus();
+  } catch (e) {
+    inputMobileUrl.focus();
+    avisar('Toque e segure no campo para colar.');
+  }
+});
+
+// Busca estilo Twitter/X no mobile: revela o campo no topo e filtra os cartões exibidos em tempo real.
+const barraTopo = document.querySelector('[data-barra-topo]');
+const campoBusca = document.getElementById('q');
+const btnAbrirBusca = document.querySelector('[data-abrir-busca]');
+const filtrarCartoesLocal = (termo) => {
+  const q = termo.trim().toLowerCase();
+  document.querySelectorAll('[data-link]').forEach((cartao) => {
+    if (!q) { cartao.hidden = false; return; }
+    const texto = (cartao.textContent || '').toLowerCase();
+    cartao.hidden = !texto.includes(q);
+  });
+};
+const definirBuscaAberta = (aberta) => {
+  if (!barraTopo || !campoBusca) return;
+  if (aberta) {
+    barraTopo.dataset.buscaAberta = '1';
+    btnAbrirBusca?.setAttribute('aria-expanded', 'true');
+    btnAbrirBusca?.setAttribute('aria-label', 'Fechar busca');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    campoBusca.focus({ preventScroll: true });
+  } else {
+    campoBusca.value = '';
+    filtrarCartoesLocal('');
+    delete barraTopo.dataset.buscaAberta;
+    btnAbrirBusca?.setAttribute('aria-expanded', 'false');
+    btnAbrirBusca?.setAttribute('aria-label', 'Buscar');
+  }
+};
+btnAbrirBusca?.addEventListener('click', () => {
+  if (!barraTopo || !campoBusca) {
+    location.href = '/?buscar=1';
+    return;
+  }
+  definirBuscaAberta(barraTopo.dataset.buscaAberta !== '1');
+});
+document.querySelector('[data-fechar-busca]')?.addEventListener('click', () => definirBuscaAberta(false));
+campoBusca?.addEventListener('input', () => filtrarCartoesLocal(campoBusca.value));
+if (new URLSearchParams(location.search).get('buscar') === '1' && barraTopo && campoBusca) {
+  definirBuscaAberta(true);
+} else if (barraTopo?.dataset.buscaAberta === '1') {
+  btnAbrirBusca?.setAttribute('aria-expanded', 'true');
+  btnAbrirBusca?.setAttribute('aria-label', 'Fechar busca');
+}
 
 // Aviso temporário, com ação opcional.
 const toast = document.getElementById('toast');
@@ -78,10 +142,21 @@ document.querySelectorAll('form[data-envio]').forEach((f) => f.addEventListener(
 }));
 addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 
-// Cartões: categoria, remoção com desfazer e texto completo.
+// Cartões: categoria, confirmação em 1 clique, remoção com desfazer e texto completo.
+const modoRevisar = Boolean(document.querySelector('[data-modo-revisar]'));
 document.querySelectorAll('[data-link]').forEach((cartao) => {
   const id = cartao.dataset.link;
   const sel = cartao.querySelector('[data-categoria]');
+  const btnConfirmar = cartao.querySelector('[data-confirmar-cat]');
+  const concluirRevisao = () => {
+    sel?.classList.remove('incerto');
+    sel?.removeAttribute('title');
+    btnConfirmar?.remove();
+    if (modoRevisar) {
+      cartao.classList.add('saindo');
+      setTimeout(() => { cartao.hidden = true; }, 180);
+    }
+  };
   if (sel) {
     let anterior = sel.value;
     sel.addEventListener('change', async () => {
@@ -89,18 +164,32 @@ document.querySelectorAll('[data-link]').forEach((cartao) => {
       try {
         await enviar(`/links/${id}/categoria`, { categoria_id: sel.value });
         anterior = sel.value;
-        sel.classList.remove('incerto');
-        sel.removeAttribute('title');
+        concluirRevisao();
         avisar('Categoria alterada.');
       } catch (e) {
         sel.value = anterior;
         avisar(e.message);
       } finally {
         sel.disabled = false;
-        sel.focus();
+        if (!cartao.hidden) sel.focus();
       }
     });
   }
+  btnConfirmar?.addEventListener('click', async () => {
+    if (!sel) return;
+    btnConfirmar.disabled = true;
+    sel.disabled = true;
+    try {
+      await enviar(`/links/${id}/categoria`, { categoria_id: sel.value });
+      concluirRevisao();
+      avisar('Categoria confirmada.');
+    } catch (e) {
+      avisar(e.message);
+      btnConfirmar.disabled = false;
+    } finally {
+      sel.disabled = false;
+    }
+  });
   cartao.querySelector('[data-excluir]')?.addEventListener('click', async () => {
     cartao.classList.add('saindo');
     try {
@@ -128,6 +217,19 @@ document.querySelectorAll('[data-link]').forEach((cartao) => {
       mais.setAttribute('aria-expanded', aberto);
       mais.textContent = aberto ? 'Mostrar menos' : 'Mostrar tudo';
     });
+  }
+});
+
+// Atalhos rápidos no teclado (desktop): "/" foca a busca, "n" foca o campo de novo link.
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (document.activeElement?.matches('input, textarea, select, [contenteditable]')) return;
+  if (e.key === '/') {
+    const q = document.getElementById('q');
+    if (q) { e.preventDefault(); q.focus(); q.select(); }
+  } else if (e.key === 'n' || e.key === 'N') {
+    const u = document.getElementById('novo-url');
+    if (u) { e.preventDefault(); u.focus(); }
   }
 });
 
