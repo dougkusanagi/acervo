@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Grade bento inspirada no ícone oficial do Acervo, centralizada na zona segura (66x66) -->
+    <!-- Cartão superior esquerdo (alto) -->
+    <path
+        android:fillColor="#FFFDF8"
+        android:pathData="M31.5,28 h15 a4.5,4.5 0 0 1 4.5,4.5 v20 a4.5,4.5 0 0 1 -4.5,4.5 h-15 a4.5,4.5 0 0 1 -4.5,-4.5 v-20 a4.5,4.5 0 0 1 4.5,-4.5 z" />
+    <!-- Cartão superior direito (baixo) -->
+    <path
+        android:fillColor="#FFFDF8"
+        android:fillAlpha="0.82"
+        android:pathData="M61.5,28 h15 a4.5,4.5 0 0 1 4.5,4.5 v10 a4.5,4.5 0 0 1 -4.5,4.5 h-15 a4.5,4.5 0 0 1 -4.5,-4.5 v-10 a4.5,4.5 0 0 1 4.5,-4.5 z" />
+    <!-- Cartão inferior esquerdo (baixo) -->
+    <path
+        android:fillColor="#FFFDF8"
+        android:fillAlpha="0.82"
+        android:pathData="M31.5,63 h15 a4.5,4.5 0 0 1 4.5,4.5 v8 a4.5,4.5 0 0 1 -4.5,4.5 h-15 a4.5,4.5 0 0 1 -4.5,-4.5 v-8 a4.5,4.5 0 0 1 4.5,-4.5 z" />
+    <!-- Cartão inferior direito (alto) -->
+    <path
+        android:fillColor="#FFFDF8"
+        android:pathData="M61.5,53 h15 a4.5,4.5 0 0 1 4.5,4.5 v18 a4.5,4.5 0 0 1 -4.5,4.5 h-15 a4.5,4.5 0 0 1 -4.5,-4.5 v-18 a4.5,4.5 0 0 1 4.5,-4.5 z" />
+</vector>
