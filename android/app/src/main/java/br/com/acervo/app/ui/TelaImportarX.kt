@@ -2,6 +2,7 @@ package br.com.acervo.app.ui
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -214,21 +215,26 @@ private fun WebViewX(
         modifier = modifier,
         factory = { context ->
             WebView(context).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                )
                 val cm = CookieManager.getInstance()
                 cm.setAcceptCookie(true)
                 cm.setAcceptThirdPartyCookies(this, true)
 
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
-                settings.useWideViewPort = true
-                settings.loadWithOverviewMode = true
+                settings.useWideViewPort = false
+                settings.loadWithOverviewMode = false
                 settings.javaScriptCanOpenWindowsAutomatically = true
                 settings.setSupportMultipleWindows(false)
                 settings.cacheMode = WebSettings.LOAD_DEFAULT
                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                // Usa User-Agent de Chrome mobile padrão (sem "; wv") para evitar bloqueio no X.com.
-                settings.userAgentString =
-                    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+                // Mantém a versão real do Chromium do aparelho, removendo apenas o marcador "; wv".
+                settings.userAgentString = settings.userAgentString
+                    .replace("; wv)", ")")
+                    .replace("Version/4.0 ", "")
 
                 addJavascriptInterface(
                     object {
@@ -263,12 +269,16 @@ private fun WebViewX(
                     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                         super.onPageStarted(view, url, favicon)
                         onErro(null)
-                        view?.evaluateJavascript(ImportadorX.SCRIPT_CAPTURA_JS, null)
+                        if (url != null && url.contains("/bookmarks")) {
+                            view?.evaluateJavascript(ImportadorX.SCRIPT_CAPTURA_JS, null)
+                        }
                     }
 
                     override fun onPageFinished(view: WebView?, url: String?) {
                         super.onPageFinished(view, url)
-                        view?.evaluateJavascript(ImportadorX.SCRIPT_CAPTURA_JS, null)
+                        if (url != null && url.contains("/bookmarks")) {
+                            view?.evaluateJavascript(ImportadorX.SCRIPT_CAPTURA_JS, null)
+                        }
                         cm.flush()
                     }
 
@@ -285,7 +295,7 @@ private fun WebViewX(
                 }
 
                 onWebViewPronta(this)
-                loadUrl("https://x.com/login", mapOf("X-Requested-With" to ""))
+                loadUrl("https://x.com/", mapOf("X-Requested-With" to ""))
             }
         },
     )
