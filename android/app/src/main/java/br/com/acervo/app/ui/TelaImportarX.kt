@@ -1,9 +1,13 @@
 package br.com.acervo.app.ui
 
 import android.annotation.SuppressLint
+import android.graphics.Bitmap
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Arrangement
@@ -23,8 +27,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,27 +52,61 @@ fun TelaImportarX(
     var mostrarWebView by remember { mutableStateOf(false) }
 
     if (mostrarWebView) {
+        var progresso by remember { mutableIntStateOf(0) }
+        var erroPagina by remember { mutableStateOf<String?>(null) }
+        var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
         Column(modifier = Modifier.fillMaxSize()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (estado.sessaoXConectada) "Sessão capturada! Pode voltar."
-                    else "Entre no X e abra seus Itens salvos",
+                    text = if (estado.sessaoXConectada) "Sessão capturada!"
+                    else "Entre no X e abra Itens salvos",
                     style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f),
                 )
+                TextButton(onClick = {
+                    erroPagina = null
+                    webViewRef?.loadUrl("https://x.com/i/bookmarks")
+                }) {
+                    Text("Salvos")
+                }
+                TextButton(onClick = {
+                    erroPagina = null
+                    webViewRef?.reload()
+                }) {
+                    Text("Recarregar")
+                }
                 OutlinedButton(onClick = { mostrarWebView = false }) {
                     Text("Fechar")
                 }
+            }
+            if (progresso in 1..99) {
+                LinearProgressIndicator(
+                    progress = { progresso / 100f },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            erroPagina?.let { msg ->
+                Text(
+                    text = "Erro ao carregar: $msg",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                )
             }
             WebViewX(
                 onSessaoCapturada = { url, headers ->
                     onSessaoCapturada(url, headers)
                 },
+                onProgresso = { progresso = it },
+                onErro = { erroPagina = it },
+                onWebViewPronta = { webViewRef = it },
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
@@ -165,6 +205,9 @@ fun TelaImportarX(
 @Composable
 private fun WebViewX(
     onSessaoCapturada: (String, Map<String, String>) -> Unit,
+    onProgresso: (Int) -> Unit,
+    onErro: (String?) -> Unit,
+    onWebViewPronta: (WebView) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     AndroidView(
@@ -177,7 +220,15 @@ private fun WebViewX(
 
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
-                settings.databaseEnabled = true
+                settings.useWideViewPort = true
+                settings.loadWithOverviewMode = true
+                settings.javaScriptCanOpenWindowsAutomatically = true
+                settings.setSupportMultipleWindows(false)
+                settings.cacheMode = WebSettings.LOAD_DEFAULT
+                settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                // Usa User-Agent de Chrome mobile padrão (sem "; wv") para evitar bloqueio no X.com.
+                settings.userAgentString =
+                    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
                 addJavascriptInterface(
                     object {
@@ -196,17 +247,45 @@ private fun WebViewX(
                     "AcervoXBridge",
                 )
 
+                webChromeClient = object : WebChromeClient() {
+                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                        onProgresso(newProgress)
+                    }
+                }
+
                 webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = false
+                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                        val scheme = request?.url?.scheme?.lowercase().orEmpty()
+                        // Bloqueia deep links (twitter://, intent://) para manter a navegação dentro da WebView.
+                        return scheme != "http" && scheme != "https"
+                    }
+
+                    override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                        super.onPageStarted(view, url, favicon)
+                        onErro(null)
+                        view?.evaluateJavascript(ImportadorX.SCRIPT_CAPTURA_JS, null)
+                    }
 
                     override fun onPageFinished(view: WebView?, url: String?) {
                         super.onPageFinished(view, url)
                         view?.evaluateJavascript(ImportadorX.SCRIPT_CAPTURA_JS, null)
                         cm.flush()
                     }
+
+                    override fun onReceivedError(
+                        view: WebView?,
+                        request: WebResourceRequest?,
+                        error: WebResourceError?,
+                    ) {
+                        super.onReceivedError(view, request, error)
+                        if (request?.isForMainFrame == true) {
+                            onErro(error?.description?.toString() ?: "Falha ao carregar a página")
+                        }
+                    }
                 }
 
-                loadUrl("https://x.com/i/bookmarks")
+                onWebViewPronta(this)
+                loadUrl("https://x.com/login", mapOf("X-Requested-With" to ""))
             }
         },
     )
