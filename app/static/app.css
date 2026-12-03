@@ -196,7 +196,22 @@ main.centro { min-height: 100dvh; display: grid; place-items: center; }
 .origem:hover { color: var(--destaque); text-decoration: underline; }
 
 .rodape { display: flex; align-items: center; gap: .4rem; padding: .55rem .65rem .6rem .9rem; border-top: 1px solid color-mix(in srgb, var(--linha) 80%, transparent); margin-top: auto; }
-.rodape select {
+.cat-gatilho {
+  display: flex; align-items: center; flex: 1; min-width: 0; width: 100%;
+  font: inherit; color: var(--tinta); text-align: left;
+  background-color: var(--superficie); border: 1px solid var(--linha); border-radius: var(--raio);
+  min-height: 2.55rem; padding: 0 2.1rem 0 .8rem; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23645f53' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right .65rem center; background-size: 1rem;
+  transition: border-color .15s, box-shadow .15s;
+}
+:root[data-theme="dark"] .cat-gatilho {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23a8a292' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
+}
+.cat-gatilho span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-gatilho[aria-expanded="true"], .cat-gatilho:focus-visible { border-color: var(--destaque); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--destaque) 18%, transparent); }
+.cat-gatilho:disabled { opacity: .6; cursor: default; }
+.rodape select, .rodape .cat-gatilho {
   appearance: none; -webkit-appearance: none;
   min-height: 2.2rem; font-size: .86rem; font-weight: 500;
   border-radius: 999px; background-color: var(--suave); border-color: transparent;
@@ -204,11 +219,28 @@ main.centro { min-height: 100dvh; display: grid; place-items: center; }
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23645f53' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right .6rem center; background-size: 1rem;
 }
-:root[data-theme="dark"] .rodape select {
+:root[data-theme="dark"] .rodape select, :root[data-theme="dark"] .rodape .cat-gatilho {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23a8a292' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
 }
-.rodape select:hover { border-color: var(--linha); }
-.rodape select.incerto { border: 1px dashed var(--alerta); background-color: var(--alerta-suave); }
+.rodape select:hover, .rodape .cat-gatilho:hover { border-color: var(--linha); }
+.rodape select.incerto, .rodape .cat-gatilho.incerto { border: 1px dashed var(--alerta); background-color: var(--alerta-suave); }
+.cat-menu {
+  position: fixed; z-index: 20; overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: 2px;
+  background: var(--superficie); border: 1px solid var(--linha); border-radius: 14px;
+  padding: .35rem; box-shadow: 0 4px 12px rgb(0 0 0 / .12), 0 14px 36px rgb(0 0 0 / .24);
+}
+.cat-opcao {
+  display: flex; align-items: center; justify-content: space-between; gap: .6rem;
+  width: 100%; border: 0; border-radius: 9px; background: none; color: var(--tinta);
+  font: inherit; font-size: .88rem; text-align: left; padding: .45rem .7rem; min-height: 2.2rem;
+  cursor: pointer; transition: background-color .1s;
+}
+.cat-opcao span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-opcao:hover, .cat-opcao:focus-visible { background: var(--suave); outline: none; }
+.cat-opcao[aria-selected="true"] { background: color-mix(in srgb, var(--destaque-suave) 72%, var(--suave)); font-weight: 600; }
+.cat-opcao svg { width: 1rem; height: 1rem; stroke-width: 2.2; color: var(--destaque); }
+@media (max-width: 760px) { .cat-opcao { min-height: 2.55rem; font-size: .94rem; } }
 .confirmar-cat { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; flex: none; border: 1px solid color-mix(in srgb, var(--destaque) 35%, transparent); border-radius: 50%; background: var(--destaque-suave); color: var(--destaque); cursor: pointer; transition: background-color .15s, color .15s; }
 .confirmar-cat:hover { background: var(--destaque); color: var(--sobre-destaque); }
 .confirmar-cat svg { width: 1rem; height: 1rem; stroke-width: 2.2; }

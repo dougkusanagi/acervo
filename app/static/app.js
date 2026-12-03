@@ -142,6 +142,165 @@ document.querySelectorAll('form[data-envio]').forEach((f) => f.addEventListener(
 }));
 addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 
+// Seletor de categoria próprio: abre no clique (nunca no mousedown) e nunca cobre o botão/cursor.
+const menuCat = document.createElement('div');
+menuCat.className = 'cat-menu';
+menuCat.id = 'menu-categoria';
+menuCat.setAttribute('role', 'listbox');
+menuCat.setAttribute('aria-label', 'Categoria');
+menuCat.hidden = true;
+document.body.append(menuCat);
+
+let catAtivo = null;
+let buscaTecla = '';
+let buscaTeclaFim;
+const normalizarTexto = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+function fecharMenuCat(devolverFoco = false) {
+  if (!catAtivo) return;
+  const { btn } = catAtivo;
+  catAtivo = null;
+  menuCat.hidden = true;
+  menuCat.replaceChildren();
+  btn.setAttribute('aria-expanded', 'false');
+  btn.removeAttribute('aria-controls');
+  if (devolverFoco && !btn.disabled) btn.focus();
+}
+
+function posicionarMenuCat(btn) {
+  const r = btn.getBoundingClientRect();
+  const margem = 8;
+  const folga = 6;
+  const largura = Math.min(Math.max(r.width, 190), innerWidth - margem * 2);
+  const esquerda = Math.min(Math.max(margem, r.left), innerWidth - largura - margem);
+  const abaixo = innerHeight - r.bottom - margem - folga;
+  const acima = r.top - margem - folga;
+  const alturaConteudo = menuCat.scrollHeight;
+  const abrirAbaixo = abaixo >= Math.min(240, alturaConteudo) || abaixo >= acima;
+  menuCat.style.width = `${largura}px`;
+  menuCat.style.left = `${esquerda}px`;
+  if (abrirAbaixo) {
+    menuCat.style.top = `${r.bottom + folga}px`;
+    menuCat.style.bottom = 'auto';
+    menuCat.style.maxHeight = `${Math.max(120, Math.min(320, abaixo))}px`;
+  } else {
+    menuCat.style.top = 'auto';
+    menuCat.style.bottom = `${innerHeight - r.top + folga}px`;
+    menuCat.style.maxHeight = `${Math.max(120, Math.min(320, acima))}px`;
+  }
+}
+
+function abrirMenuCat(sel, btn, focar = false) {
+  if (sel.disabled || !sel.options.length) return;
+  if (catAtivo && catAtivo.btn !== btn) fecharMenuCat(false);
+  catAtivo = { sel, btn };
+  menuCat.replaceChildren();
+  let selecionada = null;
+  [...sel.options].forEach((opt) => {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'cat-opcao';
+    item.setAttribute('role', 'option');
+    const atual = opt.value === sel.value;
+    item.setAttribute('aria-selected', String(atual));
+    const txt = document.createElement('span');
+    txt.textContent = opt.textContent;
+    item.append(txt);
+    if (atual) {
+      item.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>');
+      selecionada = item;
+    }
+    item.addEventListener('click', () => {
+      const mudou = sel.value !== opt.value;
+      if (mudou) sel.value = opt.value;
+      sel._sincronizar?.();
+      fecharMenuCat(true);
+      if (mudou) sel.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    menuCat.append(item);
+  });
+  menuCat.hidden = false;
+  posicionarMenuCat(btn);
+  btn.setAttribute('aria-expanded', 'true');
+  btn.setAttribute('aria-controls', menuCat.id);
+  const alvo = selecionada || menuCat.firstElementChild;
+  alvo?.scrollIntoView({ block: 'nearest' });
+  if (focar) alvo?.focus({ preventScroll: true });
+}
+
+document.addEventListener('pointerdown', (e) => {
+  if (!catAtivo) return;
+  if (menuCat.contains(e.target) || catAtivo.btn.contains(e.target)) return;
+  fecharMenuCat(false);
+});
+addEventListener('resize', () => fecharMenuCat(false));
+document.addEventListener('scroll', (e) => {
+  if (catAtivo && e.target !== menuCat && !menuCat.contains(e.target)) fecharMenuCat(false);
+}, true);
+menuCat.addEventListener('keydown', (e) => {
+  const itens = [...menuCat.querySelectorAll('.cat-opcao')];
+  if (!itens.length) return;
+  const idx = itens.indexOf(document.activeElement);
+  if (e.key === 'Escape') { e.preventDefault(); fecharMenuCat(true); return; }
+  if (e.key === 'Tab') { fecharMenuCat(false); return; }
+  if (e.key === 'ArrowDown') { e.preventDefault(); itens[(idx + 1) % itens.length].focus(); return; }
+  if (e.key === 'ArrowUp') { e.preventDefault(); itens[(idx - 1 + itens.length) % itens.length].focus(); return; }
+  if (e.key === 'Home') { e.preventDefault(); itens[0].focus(); return; }
+  if (e.key === 'End') { e.preventDefault(); itens[itens.length - 1].focus(); return; }
+  if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    clearTimeout(buscaTeclaFim);
+    buscaTecla += normalizarTexto(e.key);
+    buscaTeclaFim = setTimeout(() => { buscaTecla = ''; }, 500);
+    const achado = itens.find((it) => normalizarTexto(it.textContent).startsWith(buscaTecla));
+    if (achado) { e.preventDefault(); achado.focus(); }
+  }
+});
+
+function melhorarSelectCategoria(sel) {
+  if (!sel || sel._gatilho) return;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'cat-gatilho';
+  btn.setAttribute('aria-haspopup', 'listbox');
+  btn.setAttribute('aria-expanded', 'false');
+  const texto = document.createElement('span');
+  btn.append(texto);
+  const label = sel.id ? document.querySelector(`label[for="${CSS.escape(sel.id)}"]`) : null;
+  if (label) {
+    if (!label.id) label.id = `${sel.id}-rotulo`;
+    btn.id = `${sel.id}-gatilho`;
+    btn.setAttribute('aria-labelledby', `${label.id} ${btn.id}`);
+    label.addEventListener('click', (e) => { e.preventDefault(); btn.focus(); });
+  } else {
+    btn.setAttribute('aria-label', 'Categoria');
+  }
+  const sincronizar = () => {
+    texto.textContent = sel.selectedOptions[0]?.textContent || 'Sem categoria';
+    btn.disabled = sel.disabled;
+    btn.classList.toggle('incerto', sel.classList.contains('incerto'));
+    if (sel.title) btn.title = sel.title; else btn.removeAttribute('title');
+  };
+  sel._gatilho = btn;
+  sel._sincronizar = sincronizar;
+  sel.hidden = true;
+  sel.tabIndex = -1;
+  sel.setAttribute('aria-hidden', 'true');
+  sel.after(btn);
+  sincronizar();
+  btn.addEventListener('click', () => {
+    if (catAtivo?.btn === btn) fecharMenuCat(false);
+    else abrirMenuCat(sel, btn, false);
+  });
+  btn.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      abrirMenuCat(sel, btn, true);
+    }
+  });
+}
+
+document.querySelectorAll('select[data-categoria]').forEach(melhorarSelectCategoria);
+
 // Cartões: categoria, confirmação em 1 clique, remoção com desfazer e texto completo.
 const modoRevisar = Boolean(document.querySelector('[data-modo-revisar]'));
 document.querySelectorAll('[data-link]').forEach((cartao) => {
@@ -151,6 +310,7 @@ document.querySelectorAll('[data-link]').forEach((cartao) => {
   const concluirRevisao = () => {
     sel?.classList.remove('incerto');
     sel?.removeAttribute('title');
+    sel?._sincronizar?.();
     btnConfirmar?.remove();
     if (modoRevisar) {
       cartao.classList.add('saindo');
@@ -161,6 +321,7 @@ document.querySelectorAll('[data-link]').forEach((cartao) => {
     let anterior = sel.value;
     sel.addEventListener('change', async () => {
       sel.disabled = true;
+      sel._sincronizar?.();
       try {
         await enviar(`/links/${id}/categoria`, { categoria_id: sel.value });
         anterior = sel.value;
@@ -171,7 +332,8 @@ document.querySelectorAll('[data-link]').forEach((cartao) => {
         avisar(e.message);
       } finally {
         sel.disabled = false;
-        if (!cartao.hidden) sel.focus();
+        sel._sincronizar?.();
+        if (!cartao.hidden) (sel._gatilho || sel).focus();
       }
     });
   }
@@ -179,6 +341,7 @@ document.querySelectorAll('[data-link]').forEach((cartao) => {
     if (!sel) return;
     btnConfirmar.disabled = true;
     sel.disabled = true;
+    sel._sincronizar?.();
     try {
       await enviar(`/links/${id}/categoria`, { categoria_id: sel.value });
       concluirRevisao();
@@ -188,6 +351,7 @@ document.querySelectorAll('[data-link]').forEach((cartao) => {
       btnConfirmar.disabled = false;
     } finally {
       sel.disabled = false;
+      sel._sincronizar?.();
     }
   });
   cartao.querySelector('[data-excluir]')?.addEventListener('click', async () => {
@@ -222,7 +386,7 @@ document.querySelectorAll('[data-link]').forEach((cartao) => {
 
 // Atalhos rápidos no teclado (desktop): "/" foca a busca, "n" foca o campo de novo link.
 document.addEventListener('keydown', (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || !menuCat.hidden) return;
   if (document.activeElement?.matches('input, textarea, select, [contenteditable]')) return;
   if (e.key === '/') {
     const q = document.getElementById('q');
@@ -237,7 +401,7 @@ document.addEventListener('keydown', (e) => {
 const fila = document.getElementById('fila');
 if (fila && Number(fila.dataset.pendentes) > 0) {
   let ultimo = Number(fila.dataset.pendentes);
-  const ocupado = () => document.activeElement?.matches('input, select') || !toast.hidden || menu?.open;
+  const ocupado = () => document.activeElement?.matches('input, select') || !toast.hidden || menu?.open || !menuCat.hidden;
   const timer = setInterval(async () => {
     if (document.hidden) return;
     try {
@@ -289,12 +453,13 @@ if (formPrevia) {
     const sel = campo('categoria_id');
     sel.replaceChildren(new Option('Sem categoria', ''), ...p.categorias.map((c) => new Option(c.nome, c.id)));
     sel.value = p.categoria_id ?? '';
+    sel._sincronizar?.();
     parte('sugestao').textContent = p.categoria_id
       ? `Sugestão do modelo, com ${Math.round(p.confianca * 100)}% de certeza. Troque se não combinar.`
       : 'O modelo não sugeriu categoria para este link. Escolha uma, se quiser.';
     parte('cartao').hidden = false;
     parte('categoria').hidden = false;
-    sel.focus();
+    (sel._gatilho || sel).focus();
   };
   campo('url').addEventListener('change', prever);
   prever();

@@ -20,7 +20,7 @@
   </div>
   <div data-previa-categoria hidden>
     <label for="categoria">Categoria</label>
-    <select id="categoria" name="categoria_id"></select>
+    <select id="categoria" name="categoria_id" data-categoria></select>
     <p class="apoio" data-previa-sugestao></p>
   </div>
   {% for campo in ['titulo', 'texto', 'autor', 'imagem', 'publicado_em', 'aviso', 'com_previa'] %}<input type="hidden" name="{{ campo }}">{% endfor %}
