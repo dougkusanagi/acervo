@@ -171,10 +171,16 @@ function posicionarMenuCat(btn) {
   const r = btn.getBoundingClientRect();
   const margem = 8;
   const folga = 6;
+  const topoFixo = document.querySelector('.topo');
+  const navInf = document.querySelector('.nav-inferior');
+  const margemSup = topoFixo ? Math.max(margem, topoFixo.getBoundingClientRect().bottom + 4) : margem;
+  const margemInf = navInf && getComputedStyle(navInf).display !== 'none'
+    ? navInf.getBoundingClientRect().height + margem
+    : margem;
   const largura = Math.min(Math.max(r.width, 190), innerWidth - margem * 2);
   const esquerda = Math.min(Math.max(margem, r.left), innerWidth - largura - margem);
-  const abaixo = innerHeight - r.bottom - margem - folga;
-  const acima = r.top - margem - folga;
+  const abaixo = innerHeight - r.bottom - margemInf - folga;
+  const acima = r.top - margemSup - folga;
   const alturaConteudo = menuCat.scrollHeight;
   const abrirAbaixo = abaixo >= Math.min(240, alturaConteudo) || abaixo >= acima;
   menuCat.style.width = `${largura}px`;
@@ -224,7 +230,12 @@ function abrirMenuCat(sel, btn, focar = false) {
   btn.setAttribute('aria-expanded', 'true');
   btn.setAttribute('aria-controls', menuCat.id);
   const alvo = selecionada || menuCat.firstElementChild;
-  alvo?.scrollIntoView({ block: 'nearest' });
+  if (alvo) {
+    const topo = alvo.offsetTop;
+    const fim = topo + alvo.offsetHeight;
+    if (topo < menuCat.scrollTop) menuCat.scrollTop = topo;
+    else if (fim > menuCat.scrollTop + menuCat.clientHeight) menuCat.scrollTop = fim - menuCat.clientHeight;
+  }
   if (focar) alvo?.focus({ preventScroll: true });
 }
 
@@ -235,7 +246,10 @@ document.addEventListener('pointerdown', (e) => {
 });
 addEventListener('resize', () => fecharMenuCat(false));
 document.addEventListener('scroll', (e) => {
-  if (catAtivo && e.target !== menuCat && !menuCat.contains(e.target)) fecharMenuCat(false);
+  if (!catAtivo || e.target === menuCat || menuCat.contains(e.target)) return;
+  const r = catAtivo.btn.getBoundingClientRect();
+  if (r.bottom < 0 || r.top > innerHeight) fecharMenuCat(false);
+  else posicionarMenuCat(catAtivo.btn);
 }, true);
 menuCat.addEventListener('keydown', (e) => {
   const itens = [...menuCat.querySelectorAll('.cat-opcao')];
