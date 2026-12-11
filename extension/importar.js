@@ -65,7 +65,7 @@
     while (!parar) {
       const antes = vistos.size;
       let novos = false;
-      for (const article of document.querySelectorAll('article[data-testid="tweet"]')) {
+      for (const article of document.querySelectorAll('article')) {
         const url = acervoUrlPost(article);
         if (!url || vistos.has(url)) continue;
         if (conhecidos.has(url)) {

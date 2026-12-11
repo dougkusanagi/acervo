@@ -6,7 +6,7 @@ function lerPagina() {
   const meta = (n) => document.querySelector(`meta[property="${n}"], meta[name="${n}"]`)?.content?.trim() || '';
   const post = location.hostname === 'x.com' && location.pathname.match(/\/status\/(\d+)/);
   if (post && typeof extrairPost === 'function') {
-    for (const article of document.querySelectorAll('article[data-testid="tweet"]')) {
+    for (const article of document.querySelectorAll('article')) {
       const lido = extrairPost(article);
       if (lido?.url.endsWith(`/status/${post[1]}`)) return lido;
     }

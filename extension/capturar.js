@@ -86,9 +86,11 @@
   }
 
   document.addEventListener('click', async (e) => {
-    // "bookmark" é o botão de salvar; "removeBookmark" (tirar dos salvos) não dispara nada.
-    const alvo = e.target instanceof Element && e.target.closest('[data-testid="bookmark"]');
-    const article = alvo && alvo.closest('article[data-testid="tweet"]');
+    // "bookmark" é o botão de salvar; os estados de remover (removeBookmark no
+    // clássico e unbookmark no novo layout) não disparam nada.
+    const alvo = e.target instanceof Element &&
+      e.target.closest('[data-testid="bookmark"], [data-engagement-action="bookmark"]');
+    const article = alvo && alvo.closest('article');
     if (!article) return;
     const post = extrairPost(article);
     if (!post) return;

@@ -1,5 +1,9 @@
 // Lê um post do X a partir do elemento <article> da página.
 // Usado na importação dos itens salvos e ao salvar a página de um post.
+// O X alterna dois layouts (transição desde nov/2026): o clássico, com
+// data-testid e <time>, e o novo, sem data-testid — o post fica num invólucro
+// com data-href, o link definitivo aparece num enlace oculto de acessibilidade
+// e o texto usa classes utilitárias. Os seletores cobrem os dois.
 function acervoTexto(no) {
   if (!no) return '';
   let saida = '';
@@ -13,13 +17,24 @@ function acervoTexto(no) {
 }
 
 function acervoLinkPost(article) {
+  // Clássico: o link fica no cabeçalho (User-Name), às vezes dentro de um <time>.
+  // Novo: o link fica no invólucro do post (data-href) ou no enlace oculto.
   const cabecalho = article.querySelector('[data-testid="User-Name"]');
-  const link = cabecalho?.querySelector('a[href*="/status/"]') ??
-    article.querySelector('a[href*="/status/"] time')?.closest('a');
-  const achado = link?.getAttribute('href')?.match(/^\/([^/]+)\/status\/(\d+)(?:[/?#]|$)/);
-  if (!achado) return null;
-  const [, usuario, id] = achado;
-  return { url: `https://x.com/${usuario}/status/${id}`, usuario, hora: link.querySelector('time') };
+  const candidatos = [
+    cabecalho?.querySelector('a[href*="/status/"]'),
+    article.closest('[data-href*="/status/"]'),
+    article.querySelector('a[aria-hidden="true"][href*="/status/"]'),
+    article.querySelector('a[href*="/status/"] time')?.closest('a'),
+  ];
+  for (const no of candidatos) {
+    if (!no) continue;
+    const href = no.getAttribute('href') || no.getAttribute('data-href') || '';
+    const achado = href.match(/^\/([^/]+)\/status\/(\d+)(?:[/?#]|$)/);
+    if (!achado) continue;
+    const [, usuario, id] = achado;
+    return { url: `https://x.com/${usuario}/status/${id}`, usuario, hora: no.querySelector('time') ?? null };
+  }
+  return null;
 }
 
 function acervoUrlPost(article) {
@@ -30,7 +45,13 @@ function extrairPost(article) {
   const post = acervoLinkPost(article);
   if (!post) return null;
   const { url, usuario, hora } = post;
-  const nome = acervoTexto(article.querySelector('[data-testid="User-Name"] a')).trim();
+  const cabecalho = article.querySelector('[data-testid="User-Name"], .x-middot-group');
+  const nomeEl = article.querySelector('[data-testid="User-Name"] a')
+    || cabecalho?.querySelector(`a[href="/${usuario}"]`)
+    || article.querySelector(`a[href="/${usuario}"]`);
+  const nome = acervoTexto(nomeEl).trim();
+  const textoEl = article.querySelector('[data-testid="tweetText"]')
+    ?? article.querySelector('div[dir="auto"].whitespace-pre-wrap');
   const imagem =
     article.querySelector('[data-testid="tweetPhoto"] img')?.src ||
     article.querySelector('video[poster]')?.poster ||
@@ -39,7 +60,7 @@ function extrairPost(article) {
   return {
     url,
     titulo: '',
-    texto: acervoTexto(article.querySelector('[data-testid="tweetText"]')).trim() || '(post sem texto)',
+    texto: acervoTexto(textoEl).trim() || '(post sem texto)',
     autor: nome ? `${nome} (@${usuario})` : `@${usuario}`,
     imagem,
     publicado_em: hora?.getAttribute('datetime') || '',

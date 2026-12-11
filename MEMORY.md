@@ -1,5 +1,6 @@
 # Memória do projeto
 
 - x.com recusa navegadores automatizados sem sessão (erro HTTP no carregamento): não dá para validar `extension/extrair.js` com Playwright headless.
+- O X alterna entre o layout clássico e o novo (transição desde nov/2026, por país e A/B): o novo não tem `data-testid` nem `<time>` — usa `data-engagement-action` nos botões e `data-href` no invólucro do post. Seletores da extensão cobrem os dois layouts.
 - O serviço `cdn.syndication.twimg.com/tweet-result` responde com qualquer valor em `token`; só lê posts públicos.
 - Elementos `position:absolute` dentro da grade em colunas (`.grade`) causam rolagem horizontal se o cartão não for `position:relative`.

@@ -9,7 +9,7 @@ const ROOT=resolve(__dirname, '..');
 const artifacts=process.env.ACERVO_SCREENSHOTS || mkdtempSync(join(tmpdir(),'acervo-capturas-'));
 const profile=mkdtempSync(join(tmpdir(),'acervo-e2e-'));
 const graph='https://x.com/i/api/graphql/test-only/Bookmarks?variables=%7B%22count%22%3A20%7D';
-const sent=[]; const requests=[];
+const sent=[]; const requests=[]; const previas=[];
 function body(id,cursor){return {data:{bookmark_timeline_v2:{timeline:{instructions:[{type:'TimelineAddEntries',entries:[
  {content:{itemContent:{tweet_results:{result:{rest_id:id,core:{user_results:{result:{legacy:{screen_name:'teste',name:'Pessoa de teste'}}}},legacy:{full_text:'Post de teste',created_at:'Wed Nov 11 10:00:00 +0000 2026'}}}}}},
  {content:{cursorType:'Bottom',value:cursor}},
@@ -20,7 +20,9 @@ const server=http.createServer((req,res)=>{let text='';req.on('data',s=>text+=s)
  if(req.method==='OPTIONS'){res.statusCode=204;return res.end();}
  if(req.url==='/api/x/conhecidos')res.end(JSON.stringify({links:[]}));
  else if(req.url==='/api/previa'){
-  assert.equal(JSON.parse(text).url,'https://x.com/teste/status/300');
+  const item=JSON.parse(text);
+  assert.ok(item.url==='https://x.com/teste/status/300'||item.url==='https://x.com/teste/status/301',item.url);
+  previas.push(item);
   res.end(JSON.stringify({categorias:[]}));
  }
  else if(req.url==='/api/links'){const data=JSON.parse(text);sent.push(...data.itens);res.end(JSON.stringify({criado:data.itens.length,existente:0,ignorado:0,restaurado:0,invalido:0}));}
@@ -45,6 +47,20 @@ const server=http.createServer((req,res)=>{let text='';req.on('data',s=>text+=s)
     </article>
    </body></html>`});
   }
+  if(url.pathname==='/teste/status/301'){
+   // Layout novo (sem data-testid): invólucro com data-href, cabeçalho x-middot-group,
+   // texto com classes utilitárias e botão com data-engagement-action.
+   return route.fulfill({contentType:'text/html',body:`<!doctype html><html lang="pt-BR"><body>
+    <div role="link" data-href="/teste/status/301">
+     <article class="group/post">
+      <div class="x-middot-group"><a href="/teste">Pessoa de teste</a><span>@teste</span></div>
+      <div dir="auto" class="whitespace-pre-wrap">Post de teste</div>
+      <div role="group"><div data-engagement-action="bookmark"><button type="button">Salvar post</button></div></div>
+     </article>
+     <a aria-hidden="true" href="/teste/status/301"></a>
+    </div>
+   </body></html>`});
+  }
   if(url.pathname.includes('/graphql/')){
    const cursor=JSON.parse(url.searchParams.get('variables')).cursor;
    requests.push(cursor||null);
@@ -62,6 +78,12 @@ const server=http.createServer((req,res)=>{let text='';req.on('data',s=>text+=s)
  await post.getByRole('combobox',{name:'Categoria'}).waitFor({timeout:3000});
  await post.getByRole('button',{name:'Não salvar'}).click();
  await post.close();
+ const novo=await context.newPage();
+ await novo.goto('https://x.com/teste/status/301');
+ await novo.getByRole('button',{name:'Salvar post'}).click();
+ await novo.getByRole('combobox',{name:'Categoria'}).waitFor({timeout:3000});
+ await novo.getByRole('button',{name:'Não salvar'}).click();
+ await novo.close();
  const x=await context.newPage();await x.goto('https://x.com/i/history');
  const popup=await context.newPage();await popup.goto(`chrome-extension://${id}/popup.html`);
  await popup.getByRole('button',{name:'Importar em segundo plano',exact:true}).waitFor();
@@ -73,6 +95,10 @@ const server=http.createServer((req,res)=>{let text='';req.on('data',s=>text+=s)
  await new Promise(resolve=>setTimeout(resolve,6500));
  const job=await worker.evaluate(async()=> (await chrome.storage.local.get('importacaoX')).importacaoX);
  assert.equal(job.status,'concluido');assert.equal(job.criado,2);assert.equal(sent.length,2);
+ const previaNovo=previas.find(p=>p.url==='https://x.com/teste/status/301');
+ assert.ok(previaNovo,'o painel abriu no layout novo');
+ assert.equal(previaNovo.autor,'Pessoa de teste (@teste)');
+ assert.equal(previaNovo.texto,'Post de teste');
  assert.deepEqual(requests,[null,null,'next']);
  assert.equal(sent[0].url,'https://x.com/teste/status/100');
  assert.equal(sent[1].url,'https://x.com/teste/status/200');
