@@ -1,3 +1,0 @@
-- Corrigido: o painel da extensão aparece ao salvar um post do X cujo link está no cabeçalho, mesmo sem a data no formato esperado.
-- Corrigido: o painel da extensão também aparece ao salvar posts no novo layout do X (em transição desde novembro de 2026, sem `data-testid`); o botão de salvar e o link do post passam a ser identificados pelos novos atributos do site, inclusive quando o link só existe no link da data/hora (página de post) ou em posts incorporados.
-- Corrigido: ao salvar um post do X, o autor passa a sair com o nome de exibição; antes, o texto alternativo do avatar podia virar o nome.
