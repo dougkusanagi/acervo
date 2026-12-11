@@ -94,7 +94,14 @@
     if (!article) return;
     const post = extrairPost(article);
     if (!post) return;
-    const { capturar } = await chrome.storage.local.get('capturar').catch(() => ({ capturar: false }));
+    let capturar;
+    try {
+      capturar = (await chrome.storage.local.get('capturar')).capturar;
+    } catch {
+      // Recarreguei/atualizei a extensão com a aba aberta: o contexto morreu.
+      // Ofereço mesmo assim para o painel avisar a recarregar a página.
+      capturar = true;
+    }
     if (capturar !== false) oferecer(post);
   }, true);
 })();

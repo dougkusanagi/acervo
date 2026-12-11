@@ -1,0 +1,1 @@
+- Corrigido: ao recarregar a extensão com uma aba do X aberta, salvar um post volta a avisar para recarregar a página em vez de não fazer nada.

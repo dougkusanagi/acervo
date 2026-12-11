@@ -1,0 +1,87 @@
+import { test, expect } from 'bun:test';
+import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
+
+// Simula a página do X com o script capturar.js carregado.
+// `storageFalha` imita o contexto da extensão morto (recarregada com a aba aberta),
+// quando chrome.storage.local.get lança de forma síncrona.
+function simular({ capturar, storageFalha = false }) {
+  const enviados = [];
+  const noBody = [];
+  const nodes = [];
+  const criarNo = tag => {
+    const no = {
+      tag, style: {}, children: [], textContent: '', isConnected: false,
+      setAttribute(k, v) { this[k] = v; },
+      append(...filhos) { this.children.push(...filhos); },
+      replaceChildren(...filhos) { this.children = filhos; },
+      remove() { this.removido = true; },
+      addEventListener(tipo, fn) { (this.oids ??= {})[tipo] = fn; },
+    };
+    nodes.push(no);
+    return no;
+  };
+  const article = {};
+  const alvo = { closest: sel => sel === 'article' ? article : alvo };
+  class Element {}
+  const alvoClique = Object.assign(new Element(), {
+    closest: sel => sel.includes('article') ? article : alvo,
+  });
+  const context = {
+    window: {},
+    Element,
+    Option: class { constructor(texto, valor) { this.text = texto; this.value = valor; } },
+    document: {
+      createElement: criarNo,
+      body: { append: no => noBody.push(no) },
+      addEventListener(tipo, fn) { this.listener = fn; },
+    },
+    extrairPost: () => ({ url: 'https://x.com/a/status/1', texto: 'post de teste', autor: '@a' }),
+    chrome: {
+      storage: {
+        local: {
+          get: storageFalha
+            ? () => { throw new Error('Extension context invalidated'); }
+            : async () => ({ capturar }),
+        },
+      },
+      runtime: {
+        sendMessage: async msg => {
+          if (storageFalha) throw new Error('Extension context invalidated');
+          enviados.push(msg);
+          if (msg.tipo === 'previa') return { categorias: [{ id: 1, nome: 'Teste' }], categoria_id: null, confianca: 0, aviso: '' };
+          return { criado: 1 };
+        },
+      },
+    },
+    setInterval: () => 1,
+    clearInterval: () => {},
+    setTimeout: () => 0,
+  };
+  vm.runInNewContext(readFileSync('extension/capturar.js', 'utf8'), context);
+  return { context, enviados, noBody, nodes, clique: () => context.document.listener({ target: alvoClique }) };
+}
+
+test('abre o painel ao salvar quando a opção capturar está ligada', async () => {
+  const { enviados, nodes, clique } = simular({ capturar: true });
+  await clique();
+  await new Promise(r => setTimeout(r, 20));
+  expect(enviados.some(m => m.tipo === 'previa')).toBe(true);
+  expect(nodes.some(n => n['aria-label'] === 'Categoria')).toBe(true);
+});
+
+test('não abre o painel quando a opção capturar está desligada', async () => {
+  const { enviados, noBody, clique } = simular({ capturar: false });
+  await clique();
+  await new Promise(r => setTimeout(r, 20));
+  expect(enviados.length).toBe(0);
+  expect(noBody.length).toBe(0);
+});
+
+test('com o contexto da extensão morto, avisa a recarregar a página em vez de falhar em silêncio', async () => {
+  const { nodes, clique } = simular({ capturar: true, storageFalha: true });
+  await clique();
+  await new Promise(r => setTimeout(r, 20));
+  // O painel abre e mostra o aviso de recarregar, em vez de morrer sem resposta.
+  expect(nodes.some(n => (n.textContent || '').includes('Recarregue'))).toBe(true);
+});
