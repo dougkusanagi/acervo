@@ -131,7 +131,7 @@ Em **Outras opções de importação**, na aba dos itens salvos, permanece a alt
 
 ### Verificação da extensão em navegador
 
-O teste `scripts/test-extension-browser.cjs` carrega a extensão real em um perfil temporário do Chromium, usa conta, cookies e posts fictícios, fecha a aba do X e o popup e confere a conclusão de duas páginas. Não acessa uma conta real nem instala dependências no projeto. Usa uma instalação externa de `playwright-core` e um Chromium com suporte a carregar extensões por linha de comando:
+O teste `scripts/test-extension-browser.cjs` carrega a extensão real em um perfil temporário do Chromium com conta, cookies e posts fictícios. Ele verifica se o painel do Acervo abre ao salvar um post sem data no cabeçalho e se a importação de duas páginas termina com a aba do X e o popup fechados. Usa uma instalação externa de `playwright-core` e um Chromium com suporte a carregar extensões por linha de comando:
 
 ```sh
 ACERVO_PLAYWRIGHT_MODULE=/caminho/para/playwright-core \

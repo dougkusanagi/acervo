@@ -19,6 +19,10 @@ const server=http.createServer((req,res)=>{let text='';req.on('data',s=>text+=s)
  res.setHeader('Access-Control-Allow-Origin','*');res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type');res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');
  if(req.method==='OPTIONS'){res.statusCode=204;return res.end();}
  if(req.url==='/api/x/conhecidos')res.end(JSON.stringify({links:[]}));
+ else if(req.url==='/api/previa'){
+  assert.equal(JSON.parse(text).url,'https://x.com/teste/status/300');
+  res.end(JSON.stringify({categorias:[]}));
+ }
  else if(req.url==='/api/links'){const data=JSON.parse(text);sent.push(...data.itens);res.end(JSON.stringify({criado:data.itens.length,existente:0,ignorado:0,restaurado:0,invalido:0}));}
  else {res.statusCode=404;res.end('{}');}
 });});
@@ -32,6 +36,15 @@ const server=http.createServer((req,res)=>{let text='';req.on('data',s=>text+=s)
  try{
  await context.route('https://x.com/**',async route=>{
   const url=new URL(route.request().url());
+  if(url.pathname==='/teste/status/300'){
+   return route.fulfill({contentType:'text/html',body:`<!doctype html><html lang="pt-BR"><body>
+    <article data-testid="tweet">
+     <div data-testid="User-Name"><a href="/teste">Pessoa de teste</a><a href="/teste/status/300">Agora</a></div>
+     <div data-testid="tweetText">Post de teste</div>
+     <button data-testid="bookmark">Salvar post</button>
+    </article>
+   </body></html>`});
+  }
   if(url.pathname.includes('/graphql/')){
    const cursor=JSON.parse(url.searchParams.get('variables')).cursor;
    requests.push(cursor||null);
@@ -43,6 +56,12 @@ const server=http.createServer((req,res)=>{let text='';req.on('data',s=>text+=s)
  const worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
  const id=new URL(worker.url()).hostname;
  await worker.evaluate(({base})=>chrome.storage.local.set({base,token:'token-apenas-de-teste'}),{base});
+ const post=await context.newPage();
+ await post.goto('https://x.com/teste/status/300');
+ await post.getByRole('button',{name:'Salvar post'}).click();
+ await post.getByRole('combobox',{name:'Categoria'}).waitFor({timeout:3000});
+ await post.getByRole('button',{name:'Não salvar'}).click();
+ await post.close();
  const x=await context.newPage();await x.goto('https://x.com/i/history');
  const popup=await context.newPage();await popup.goto(`chrome-extension://${id}/popup.html`);
  await popup.getByRole('button',{name:'Importar em segundo plano',exact:true}).waitFor();

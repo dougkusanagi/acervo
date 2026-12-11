@@ -1,0 +1,1 @@
+- Corrigido: o painel da extensão aparece ao salvar um post do X cujo link está no cabeçalho, mesmo sem a data no formato esperado.

@@ -12,17 +12,24 @@ function acervoTexto(no) {
   return saida;
 }
 
+function acervoLinkPost(article) {
+  const cabecalho = article.querySelector('[data-testid="User-Name"]');
+  const link = cabecalho?.querySelector('a[href*="/status/"]') ??
+    article.querySelector('a[href*="/status/"] time')?.closest('a');
+  const achado = link?.getAttribute('href')?.match(/^\/([^/]+)\/status\/(\d+)(?:[/?#]|$)/);
+  if (!achado) return null;
+  const [, usuario, id] = achado;
+  return { url: `https://x.com/${usuario}/status/${id}`, usuario, hora: link.querySelector('time') };
+}
+
 function acervoUrlPost(article) {
-  const href = article.querySelector('a[href*="/status/"] time')?.closest('a')?.getAttribute('href');
-  const achado = href?.match(/^\/([^/]+)\/status\/(\d+)/);
-  return achado ? `https://x.com/${achado[1]}/status/${achado[2]}` : null;
+  return acervoLinkPost(article)?.url ?? null;
 }
 
 function extrairPost(article) {
-  const hora = article.querySelector('a[href*="/status/"] time');
-  const achado = hora?.closest('a')?.getAttribute('href')?.match(/^\/([^/]+)\/status\/(\d+)/);
-  if (!achado) return null;
-  const [, usuario, id] = achado;
+  const post = acervoLinkPost(article);
+  if (!post) return null;
+  const { url, usuario, hora } = post;
   const nome = acervoTexto(article.querySelector('[data-testid="User-Name"] a')).trim();
   const imagem =
     article.querySelector('[data-testid="tweetPhoto"] img')?.src ||
@@ -30,11 +37,11 @@ function extrairPost(article) {
     article.querySelector('[data-testid="card.wrapper"] img')?.src ||
     '';
   return {
-    url: `https://x.com/${usuario}/status/${id}`,
+    url,
     titulo: '',
     texto: acervoTexto(article.querySelector('[data-testid="tweetText"]')).trim() || '(post sem texto)',
     autor: nome ? `${nome} (@${usuario})` : `@${usuario}`,
     imagem,
-    publicado_em: hora.getAttribute('datetime') || '',
+    publicado_em: hora?.getAttribute('datetime') || '',
   };
 }
