@@ -18,13 +18,18 @@ function acervoTexto(no) {
 
 function acervoLinkPost(article) {
   // Clássico: o link fica no cabeçalho (User-Name), às vezes dentro de um <time>.
-  // Novo: o link fica no invólucro do post (data-href) ou no enlace oculto.
+  // Novo layout de lista: o link fica no invólucro do post (data-href).
+  // Novo layout de página: o enlace oculto de acessibilidade ou o link da
+  // data/hora e das visualizações (marcados com aria-current="page").
+  // Posts incorporados (citações/replies) trazem o próprio link simples.
   const cabecalho = article.querySelector('[data-testid="User-Name"]');
   const candidatos = [
     cabecalho?.querySelector('a[href*="/status/"]'),
     article.closest('[data-href*="/status/"]'),
     article.querySelector('a[aria-hidden="true"][href*="/status/"]'),
+    article.querySelector('a[aria-current="page"][href*="/status/"]'),
     article.querySelector('a[href*="/status/"] time')?.closest('a'),
+    article.querySelector('a[href*="/status/"]'),
   ];
   for (const no of candidatos) {
     if (!no) continue;
@@ -46,10 +51,15 @@ function extrairPost(article) {
   if (!post) return null;
   const { url, usuario, hora } = post;
   const cabecalho = article.querySelector('[data-testid="User-Name"], .x-middot-group');
-  const nomeEl = article.querySelector('[data-testid="User-Name"] a')
-    || cabecalho?.querySelector(`a[href="/${usuario}"]`)
-    || article.querySelector(`a[href="/${usuario}"]`);
-  const nome = acervoTexto(nomeEl).trim();
+  // O primeiro enlace do autor pode ser o avatar, sem texto; prefira o que traz o nome.
+  // O nome usa textContent: o texto alternativo de imagens não é nome de autor.
+  const candidatosNome = [
+    article.querySelector('[data-testid="User-Name"] a'),
+    cabecalho?.querySelector(`a[href="/${usuario}"]`),
+    ...article.querySelectorAll(`a[href="/${usuario}"]`),
+  ];
+  const nomeEl = candidatosNome.find((a) => a && a.textContent.trim());
+  const nome = (nomeEl?.textContent || '').trim();
   const textoEl = article.querySelector('[data-testid="tweetText"]')
     ?? article.querySelector('div[dir="auto"].whitespace-pre-wrap');
   const imagem =

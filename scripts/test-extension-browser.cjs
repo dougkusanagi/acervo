@@ -21,7 +21,7 @@ const server=http.createServer((req,res)=>{let text='';req.on('data',s=>text+=s)
  if(req.url==='/api/x/conhecidos')res.end(JSON.stringify({links:[]}));
  else if(req.url==='/api/previa'){
   const item=JSON.parse(text);
-  assert.ok(item.url==='https://x.com/teste/status/300'||item.url==='https://x.com/teste/status/301',item.url);
+  assert.ok(item.url==='https://x.com/teste/status/300'||item.url==='https://x.com/teste/status/301'||item.url==='https://x.com/teste/status/302'||item.url==='https://x.com/outra/status/303',item.url);
   previas.push(item);
   res.end(JSON.stringify({categorias:[]}));
  }
@@ -61,6 +61,28 @@ const server=http.createServer((req,res)=>{let text='';req.on('data',s=>text+=s)
     </div>
    </body></html>`});
   }
+  if(url.pathname==='/teste/status/302'){
+   // Página de post no layout novo, variante sem enlace oculto nem invólucro:
+   // o link fica no <a> da data/hora e das visualizações (aria-current="page").
+   // O avatar traz <img alt="@teste">, que não pode virar o nome do autor.
+   return route.fulfill({contentType:'text/html',body:`<!doctype html><html lang="pt-BR"><body>
+    <article>
+     <a href="/teste"><img alt="@teste" src="data:image/gif;base64,R0lGOD"></a>
+     <a href="/teste">Pessoa de teste</a>
+     <a href="/teste">@teste</a>
+     <div dir="auto" class="whitespace-pre-wrap">Post de teste</div>
+     <a href="/teste/status/302" aria-current="page">1:00 PM · 11 de dez. de 2026</a>
+     <a href="/teste/status/302" aria-current="page">1.413Visualizações</a>
+     <div role="group"><div data-engagement-action="bookmark"><button type="button">Salvar post</button></div></div>
+    </article>
+    <article>
+     <div class="x-middot-group"><a href="/outra">Outra pessoa</a></div>
+     <div dir="auto" class="whitespace-pre-wrap">Post incorporado</div>
+     <a href="/outra/status/303">9:00 PM · 11 de dez. de 2026</a>
+     <div role="group"><div data-engagement-action="bookmark"><button type="button">Salvar incorporado</button></div></div>
+    </article>
+   </body></html>`});
+  }
   if(url.pathname.includes('/graphql/')){
    const cursor=JSON.parse(url.searchParams.get('variables')).cursor;
    requests.push(cursor||null);
@@ -84,6 +106,13 @@ const server=http.createServer((req,res)=>{let text='';req.on('data',s=>text+=s)
  await novo.getByRole('combobox',{name:'Categoria'}).waitFor({timeout:3000});
  await novo.getByRole('button',{name:'Não salvar'}).click();
  await novo.close();
+ const focal=await context.newPage();
+ await focal.goto('https://x.com/teste/status/302');
+ await focal.getByRole('button',{name:'Salvar post'}).click();
+ await focal.getByRole('combobox',{name:'Categoria'}).waitFor({timeout:3000});
+ await focal.getByRole('button',{name:'Salvar incorporado'}).click();
+ await focal.getByRole('combobox',{name:'Categoria'}).waitFor({timeout:3000});
+ await focal.close();
  const x=await context.newPage();await x.goto('https://x.com/i/history');
  const popup=await context.newPage();await popup.goto(`chrome-extension://${id}/popup.html`);
  await popup.getByRole('button',{name:'Importar em segundo plano',exact:true}).waitFor();
@@ -99,6 +128,14 @@ const server=http.createServer((req,res)=>{let text='';req.on('data',s=>text+=s)
  assert.ok(previaNovo,'o painel abriu no layout novo');
  assert.equal(previaNovo.autor,'Pessoa de teste (@teste)');
  assert.equal(previaNovo.texto,'Post de teste');
+ const previaFocal=previas.find(p=>p.url==='https://x.com/teste/status/302');
+ assert.ok(previaFocal,'o painel abriu no post com o link só na data/hora');
+ assert.equal(previaFocal.autor,'Pessoa de teste (@teste)');
+ assert.equal(previaFocal.texto,'Post de teste');
+ const previaIncorporado=previas.find(p=>p.url==='https://x.com/outra/status/303');
+ assert.ok(previaIncorporado,'o painel abriu no post incorporado');
+ assert.equal(previaIncorporado.autor,'Outra pessoa (@outra)');
+ assert.equal(previaIncorporado.texto,'Post incorporado');
  assert.deepEqual(requests,[null,null,'next']);
  assert.equal(sent[0].url,'https://x.com/teste/status/100');
  assert.equal(sent[1].url,'https://x.com/teste/status/200');
