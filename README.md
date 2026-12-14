@@ -103,7 +103,7 @@ cd android
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
-O APK é gerado em `android/app/build/outputs/apk/debug/app-debug.apk`. Se `.env` tiver as variáveis `CLOUDFLARE_*` preenchidas, elas são usadas como padrão inicial na configuração do app (também editáveis na aba **Conexões**). A classificação automática com o modelo Laya continua rodando no computador e sincroniza via Cloudflare D1.
+O APK é gerado em `android/app/build/outputs/apk/debug/app-debug.apk`. Para sincronizar, informe o ID da conta, o ID do banco D1 e o token da Cloudflare em **Conexões** no aparelho. O APK não inclui credenciais do `.env`. A classificação automática com o modelo Laya continua rodando no computador e sincroniza via Cloudflare D1.
 
 ## Documentação
 

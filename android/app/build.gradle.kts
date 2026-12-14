@@ -1,28 +1,7 @@
-import java.util.Properties
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
-}
-
-// Lê valores padrão de Cloudflare D1 do .env da raiz, se existir (facilita o primeiro uso local).
-val envRaiz = Properties().apply {
-    val arquivo = rootProject.file("../.env")
-    if (arquivo.exists()) {
-        arquivo.readLines().forEach { linha ->
-            val limpa = linha.trim()
-            if (limpa.isNotEmpty() && !limpa.startsWith("#") && limpa.contains("=")) {
-                val (k, v) = limpa.split("=", limit = 2)
-                setProperty(k.trim(), v.trim())
-            }
-        }
-    }
-}
-
-fun buildStringField(chave: String): String {
-    val valor = envRaiz.getProperty(chave, "").replace("\\", "\\\\").replace("\"", "\\\"")
-    return "\"$valor\""
 }
 
 android {
@@ -35,10 +14,6 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
-
-        buildConfigField("String", "DEFAULT_CF_ACCOUNT_ID", buildStringField("CLOUDFLARE_ACCOUNT_ID"))
-        buildConfigField("String", "DEFAULT_CF_D1_ID", buildStringField("CLOUDFLARE_D1_DATABASE_ID"))
-        buildConfigField("String", "DEFAULT_CF_API_TOKEN", buildStringField("CLOUDFLARE_API_TOKEN"))
     }
 
     buildTypes {

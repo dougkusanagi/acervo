@@ -1,7 +1,6 @@
 package br.com.acervo.app.data
 
 import android.content.Context
-import br.com.acervo.app.BuildConfig
 import org.json.JSONObject
 
 class Preferencias(context: Context) {
@@ -21,12 +20,9 @@ class Preferencias(context: Context) {
 
     fun lerConfigNuvem(): ConfigNuvem {
         return ConfigNuvem(
-            accountId = prefs.getString("cf_account_id", null)?.takeIf { it.isNotBlank() }
-                ?: BuildConfig.DEFAULT_CF_ACCOUNT_ID,
-            databaseId = prefs.getString("cf_d1_id", null)?.takeIf { it.isNotBlank() }
-                ?: BuildConfig.DEFAULT_CF_D1_ID,
-            apiToken = prefs.getString("cf_api_token", null)?.takeIf { it.isNotBlank() }
-                ?: BuildConfig.DEFAULT_CF_API_TOKEN,
+            accountId = prefs.getString("cf_account_id", null).orEmpty(),
+            databaseId = prefs.getString("cf_d1_id", null).orEmpty(),
+            apiToken = prefs.getString("cf_api_token", null).orEmpty(),
         )
     }
 
