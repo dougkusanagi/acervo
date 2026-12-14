@@ -62,4 +62,17 @@ class BuscadorMetadadosTest {
         val semMatch = BuscadorMetadados.sugerirCategoriaLocal("Receita de bolo de cenoura", cats)
         assertNull(semMatch)
     }
+
+    @Test
+    fun sugereCategoriaLocalIgnoraStopwordsETrataPlural() {
+        val cats = listOf(
+            Categoria(id = 1, contaId = "c", uid = "u1", nome = "Jogos", descricao = "lançamentos e análises com foco em consoles", atualizadoEm = ""),
+            Categoria(id = 2, contaId = "c", uid = "u2", nome = "IA", descricao = "inteligência artificial e agentes", atualizadoEm = ""),
+        )
+        val catPlural = BuscadorMetadados.sugerirCategoriaLocal("Novo jogo retrô para console portátil", cats)
+        assertEquals(1L, catPlural?.id)
+
+        val soStopwords = BuscadorMetadados.sugerirCategoriaLocal("Texto sobre isso com foco para mais uso", cats)
+        assertNull(soStopwords)
+    }
 }
