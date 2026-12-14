@@ -1,12 +1,252 @@
-"""Categorização com o modelo Laya e fila de processamento em segundo plano."""
+"""Categorização com o modelo Laya, histórico manual da conta e fila em segundo plano."""
 
 import logging
+import math
 import os
+import re
 import threading
+import unicodedata
+from collections import Counter
 
 from . import config, db, metadata, ocr
 
 log = logging.getLogger("galeria")
+
+_DOMINIOS_GENERICOS = frozenset(
+    {
+        "x.com",
+        "twitter.com",
+        "youtube.com",
+        "youtu.be",
+        "instagram.com",
+        "reddit.com",
+        "t.co",
+        "bit.ly",
+        "lnkd.in",
+        "dlvr.it",
+    }
+)
+
+_STOPWORDS = frozenset(
+    {
+        "de",
+        "da",
+        "do",
+        "das",
+        "dos",
+        "em",
+        "no",
+        "na",
+        "nos",
+        "nas",
+        "um",
+        "uma",
+        "uns",
+        "umas",
+        "para",
+        "por",
+        "com",
+        "sem",
+        "que",
+        "como",
+        "mais",
+        "mas",
+        "foi",
+        "ser",
+        "sao",
+        "sobre",
+        "isso",
+        "este",
+        "esta",
+        "esse",
+        "essa",
+        "aqui",
+        "the",
+        "and",
+        "for",
+        "with",
+        "that",
+        "this",
+        "from",
+        "are",
+        "was",
+        "you",
+        "your",
+        "have",
+        "not",
+        "but",
+        "can",
+        "all",
+        "just",
+        "out",
+        "about",
+        "into",
+        "new",
+        "how",
+        "what",
+        "when",
+        "why",
+        "who",
+        "https",
+        "http",
+        "www",
+        "org",
+        "net",
+    }
+)
+
+
+def _normalizar_tokens(texto: str) -> list[str]:
+    norm = unicodedata.normalize("NFKD", (texto or "").lower())
+    sem_acento = "".join(c for c in norm if not unicodedata.combining(c))
+    return [t for t in re.findall(r"[a-z0-9]{2,}", sem_acento) if t not in _STOPWORDS]
+
+
+class IndiceHistorico:
+    """Índice leve (TF-IDF + autor/domínio) construído com links categorizados à mão."""
+
+    def __init__(self, exemplos: list[dict], nomes_por_id: dict[int, str]) -> None:
+        self._docs: list[tuple[int | None, str, dict[str, float]]] = []
+        self._idf: dict[str, float] = {}
+        self._por_autor: dict[str, Counter[str]] = {}
+        self._por_dominio: dict[str, Counter[str]] = {}
+
+        brutos: list[tuple[int | None, str, Counter[str]]] = []
+        df: Counter[str] = Counter()
+        for ex in exemplos:
+            nome_cat = nomes_por_id.get(ex["categoria_id"])
+            if not nome_cat:
+                continue
+            autor = (ex.get("autor") or "").strip().lower()
+            dominio = (ex.get("dominio") or "").strip().lower()
+            if autor:
+                self._por_autor.setdefault(autor, Counter())[nome_cat] += 1
+            if dominio and dominio not in _DOMINIOS_GENERICOS:
+                self._por_dominio.setdefault(dominio, Counter())[nome_cat] += 1
+
+            tokens = _normalizar_tokens(texto_para_classificar(ex))
+            if not tokens:
+                continue
+            cnt = Counter(tokens)
+            for tok in cnt:
+                df[tok] += 1
+            brutos.append((ex.get("id"), nome_cat, cnt))
+
+        n_docs = len(brutos)
+        if not n_docs:
+            return
+        self._idf = {tok: math.log((n_docs + 1) / (freq + 1)) + 1.0 for tok, freq in df.items()}
+        for lid, nome_cat, cnt in brutos:
+            vec = self._vetorizar(cnt)
+            if vec:
+                self._docs.append((lid, nome_cat, vec))
+
+    def _vetorizar(self, contagem: Counter[str]) -> dict[str, float]:
+        vec: dict[str, float] = {}
+        norma_sq = 0.0
+        for tok, freq in contagem.items():
+            idf = self._idf.get(tok)
+            if idf is None:
+                continue
+            peso = (1.0 + math.log(freq)) * idf
+            vec[tok] = peso
+            norma_sq += peso * peso
+        if norma_sq <= 0.0:
+            return {}
+        inv = 1.0 / math.sqrt(norma_sq)
+        return {tok: val * inv for tok, val in vec.items()}
+
+    def sugerir(
+        self, link: dict, texto_ocr: str = "", excluir_id: int | None = None, k: int = 5
+    ) -> tuple[dict[str, float] | None, dict[str, float] | None, float]:
+        """Devolve (probs_tfidf, probs_autor_dominio, forca_ad)."""
+        probs_tfidf: dict[str, float] | None = None
+        if self._docs:
+            consulta = self._vetorizar(Counter(_normalizar_tokens(texto_para_classificar(link, texto_ocr))))
+            if consulta:
+                sims: list[tuple[float, str]] = []
+                for lid, nome_cat, vec in self._docs:
+                    if excluir_id is not None and lid == excluir_id:
+                        continue
+                    sim = sum(peso * vec[tok] for tok, peso in consulta.items() if tok in vec)
+                    if sim > 0.05:
+                        sims.append((sim, nome_cat))
+                if sims:
+                    sims.sort(key=lambda item: item[0], reverse=True)
+                    soma_por_cat: Counter[str] = Counter()
+                    for sim, nome_cat in sims[:k]:
+                        soma_por_cat[nome_cat] += sim
+                    total = sum(soma_por_cat.values())
+                    if total > 0.0:
+                        probs_tfidf = {cat: val / total for cat, val in soma_por_cat.items()}
+
+        probs_ad: dict[str, float] | None = None
+        forca_ad = 0.0
+        autor = (link.get("autor") or "").strip().lower()
+        dominio = (link.get("dominio") or "").strip().lower()
+        contagem_ad: Counter[str] = Counter()
+        if autor and autor in self._por_autor:
+            contagem_ad.update(self._por_autor[autor])
+        if dominio and dominio not in _DOMINIOS_GENERICOS and dominio in self._por_dominio:
+            contagem_ad.update(self._por_dominio[dominio])
+        total_ad = sum(contagem_ad.values())
+        if total_ad >= 2:
+            probs_ad = {cat: val / total_ad for cat, val in contagem_ad.items()}
+            forca_ad = total_ad / (total_ad + 1.0)
+
+        return probs_tfidf, probs_ad, forca_ad
+
+
+def combinar_distribuicoes(
+    probs_laya: dict[str, float],
+    probs_tfidf: dict[str, float] | None = None,
+    probs_ad: dict[str, float] | None = None,
+    forca_ad: float = 0.0,
+) -> tuple[str, float]:
+    """Combina probabilidades do Laya com o histórico manual da conta."""
+    peso_laya = 0.70 if probs_tfidf else 1.0
+    peso_tfidf = 0.30 if probs_tfidf else 0.0
+    peso_ad = 0.15 * forca_ad if probs_ad and forca_ad > 0.0 else 0.0
+
+    combinado: dict[str, float] = {}
+    for nome, prob in probs_laya.items():
+        val = peso_laya * float(prob)
+        if probs_tfidf:
+            val += peso_tfidf * probs_tfidf.get(nome, 0.0)
+        if probs_ad and peso_ad > 0.0:
+            val += peso_ad * probs_ad.get(nome, 0.0)
+        combinado[nome] = val
+
+    total = sum(combinado.values())
+    if total > 0.0:
+        combinado = {nome: val / total for nome, val in combinado.items()}
+    melhor = max(combinado, key=combinado.get)
+    return melhor, float(combinado[melhor])
+
+
+def _carregar_historico(con, conta_id: str, nomes_por_id: dict[int, str]) -> IndiceHistorico:
+    rows = con.execute(
+        "SELECT id, titulo, texto, autor, dominio, categoria_id FROM links"
+        " WHERE conta_id = ? AND categoria_manual = 1 AND categoria_id IS NOT NULL AND excluido_em IS NULL",
+        (conta_id,),
+    ).fetchall()
+    return IndiceHistorico([dict(r) for r in rows], nomes_por_id)
+
+
+def _classificar_item(
+    classificador,
+    link: dict,
+    criterios: dict[str, str],
+    historico: IndiceHistorico | None = None,
+    texto_ocr: str = "",
+    excluir_id: int | None = None,
+) -> tuple[str, float]:
+    texto = texto_para_classificar(link, texto_ocr)
+    if historico is not None and hasattr(classificador, "classificar_distribuicao"):
+        probs_laya = classificador.classificar_distribuicao(texto, criterios)
+        probs_tfidf, probs_ad, forca_ad = historico.sugerir(link, texto_ocr, excluir_id=excluir_id)
+        return combinar_distribuicoes(probs_laya, probs_tfidf, probs_ad, forca_ad)
+    return classificador.classificar(texto, criterios)
 
 
 class Laya:
@@ -18,9 +258,18 @@ class Laya:
 
     def classificar(self, texto: str, categorias: dict[str, str]) -> tuple[str, float]:
         with self._trava:
-            return self._classificar(texto, categorias)
+            r = self._prever(texto, categorias)
+            return r["choice"], float(r["answer_confidence"])
 
-    def _classificar(self, texto: str, categorias: dict[str, str]) -> tuple[str, float]:
+    def classificar_distribuicao(self, texto: str, categorias: dict[str, str]) -> dict[str, float]:
+        with self._trava:
+            r = self._prever(texto, categorias)
+            probs = r.get("probabilities")
+            if isinstance(probs, dict) and probs:
+                return {k: float(v) for k, v in probs.items()}
+            return {r["choice"]: float(r["answer_confidence"])}
+
+    def _prever(self, texto: str, categorias: dict[str, str]) -> dict:
         if self._agente is None:
             os.environ.setdefault("USE_TF", "0")  # evita travamento descrito no cartão do modelo
             import laya
@@ -33,8 +282,7 @@ class Laya:
                 "criteria": categorias,
             }
         }
-        r = self._agente.predict({"texto": texto}, pergunta)["answers"]["categoria"]
-        return r["choice"], float(r["answer_confidence"])
+        return self._agente.predict({"texto": texto}, pergunta)["answers"]["categoria"]
 
 
 def texto_para_classificar(link, texto_ocr: str = "") -> str:
@@ -77,6 +325,7 @@ def previa(
             "SELECT id, nome, descricao FROM categorias WHERE conta_id = ? AND excluido_em IS NULL ORDER BY nome",
             (cid,),
         ).fetchall()
+        historico = _carregar_historico(con, cid, {c["id"]: c["nome"] for c in categorias}) if not existente else None
     categoria_id, confianca = None, None
     texto_ocr = ""
     if not existente and len(categorias) >= 2 and ocr.precisa_ocr(dados["titulo"], dados["texto"], dados["imagem"]):
@@ -84,8 +333,12 @@ def previa(
     if not existente and len(categorias) >= 2 and (dados["titulo"] or dados["texto"] or texto_ocr):
         link = dados | {"dominio": db.dominio(url)}
         try:
-            nome, confianca = classificador.classificar(
-                texto_para_classificar(link, texto_ocr), {c["nome"]: c["descricao"] or c["nome"] for c in categorias}
+            nome, confianca = _classificar_item(
+                classificador,
+                link,
+                {c["nome"]: c["descricao"] or c["nome"] for c in categorias},
+                historico=historico,
+                texto_ocr=texto_ocr,
             )
             categoria_id = next((c["id"] for c in categorias if c["nome"] == nome), None)
         except Exception:
@@ -182,6 +435,11 @@ class Fundo:
         cats_por_conta: dict[str, list] = {}
         for cat in todas_categorias:
             cats_por_conta.setdefault(cat["conta_id"], []).append(cat)
+        historicos_por_conta: dict[str, IndiceHistorico] = {}
+        with db.conectar() as con:
+            for cid in {link["conta_id"] for link in fila}:
+                nomes_por_id = {c["id"]: c["nome"] for c in cats_por_conta.get(cid, [])}
+                historicos_por_conta[cid] = _carregar_historico(con, cid, nomes_por_id)
         for link in fila:
             categorias = cats_por_conta.get(link["conta_id"], [])
             por_nome = {c["nome"]: c["id"] for c in categorias}
@@ -197,8 +455,13 @@ class Fundo:
                     resultado = (None, None)
                 else:
                     try:
-                        nome, confianca = self.classificador.classificar(
-                            texto_para_classificar(link, texto_ocr), criterios
+                        nome, confianca = _classificar_item(
+                            self.classificador,
+                            dict(link),
+                            criterios,
+                            historico=historicos_por_conta.get(link["conta_id"]),
+                            texto_ocr=texto_ocr,
+                            excluir_id=link["id"],
                         )
                         resultado = (por_nome.get(nome), confianca)
                         self.erro = ""
