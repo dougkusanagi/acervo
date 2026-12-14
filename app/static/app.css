@@ -140,6 +140,8 @@ main.centro { min-height: 100dvh; display: grid; place-items: center; }
 
 /* galeria */
 .barra { display: grid; grid-template-columns: 1.15fr 1fr; gap: .75rem; margin-bottom: 1.05rem; }
+.modo-ideia { display: flex; align-items: center; gap: .35rem; white-space: nowrap; cursor: pointer; font-size: .9rem; }
+.modo-ideia input { width: 1rem; height: 1rem; min-height: 0; margin: 0; accent-color: var(--destaque); }
 .barra form { display: flex; gap: .45rem; }
 .campo-icone { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; }
 .campo-icone svg { position: absolute; left: .8rem; width: 1.05rem; height: 1.05rem; color: var(--apagado); pointer-events: none; }

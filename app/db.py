@@ -54,6 +54,14 @@ CREATE TABLE IF NOT EXISTS links (
     categoria_manual INTEGER NOT NULL DEFAULT 0,
     UNIQUE(conta_id, url)
 );
+CREATE TABLE IF NOT EXISTS busca_ocr (
+    link_id INTEGER PRIMARY KEY REFERENCES links(id) ON DELETE CASCADE,
+    imagem TEXT NOT NULL, texto TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS busca_vetores (
+    link_id INTEGER PRIMARY KEY REFERENCES links(id) ON DELETE CASCADE,
+    chave BLOB NOT NULL, vetor BLOB NOT NULL
+);
 CREATE INDEX IF NOT EXISTS links_conta ON links(conta_id);
 CREATE INDEX IF NOT EXISTS links_estado ON links(estado);
 CREATE INDEX IF NOT EXISTS links_categoria ON links(categoria_id);

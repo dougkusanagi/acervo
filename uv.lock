@@ -349,11 +349,15 @@ dependencies = [
     { name = "beautifulsoup4" },
     { name = "fastapi" },
     { name = "httpx" },
+    { name = "huggingface-hub" },
     { name = "itsdangerous" },
     { name = "jinja2" },
     { name = "laya" },
+    { name = "numpy" },
+    { name = "onnxruntime" },
     { name = "python-multipart" },
     { name = "rapidocr-onnxruntime" },
+    { name = "tokenizers" },
     { name = "uvicorn" },
 ]
 
@@ -368,11 +372,15 @@ requires-dist = [
     { name = "beautifulsoup4", specifier = ">=4.15.0" },
     { name = "fastapi", specifier = ">=0.162.4" },
     { name = "httpx", specifier = ">=0.28.1" },
+    { name = "huggingface-hub", specifier = ">=2.4.0" },
     { name = "itsdangerous", specifier = ">=2.2.0" },
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "laya", specifier = ">=0.4.31" },
+    { name = "numpy", specifier = ">=2.5.4" },
+    { name = "onnxruntime", specifier = ">=1.32.0" },
     { name = "python-multipart", specifier = ">=0.0.33" },
     { name = "rapidocr-onnxruntime", specifier = ">=1.4.4" },
+    { name = "tokenizers", specifier = ">=0.23.3" },
     { name = "uvicorn", specifier = ">=0.54.0" },
 ]
 

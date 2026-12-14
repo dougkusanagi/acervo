@@ -15,7 +15,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import classificador, config, d1, db
+from . import classificador, config, d1, db, semantica
 from .classificador import Fundo
 
 log = logging.getLogger("galeria")
@@ -286,19 +286,40 @@ def sair(request: Request):
 
 
 @app.get("/")
-def galeria(request: Request, q: str = "", categoria: str = "", revisar: int = 0, pagina_n: int = 1):
+def galeria(request: Request, q: str = "", categoria: str = "", revisar: int = 0, pagina_n: int = 1, ideias: int = 0):
     conta_id = sessao(request)
     q = q.strip()[:200]
     pagina_n = max(1, pagina_n)
-    onde, args = db.filtro_sql(conta_id, q, categoria, bool(revisar))
+    por_ideia = ideias == 1 and bool(q)
+    aviso_busca = ""
+    inicio = (pagina_n - 1) * config.POR_PAGINA
     with db.conectar() as con:
-        total = con.execute(f"SELECT COUNT(*) FROM links l WHERE {onde}", args).fetchone()[0]
-        links = con.execute(
-            f"SELECT l.*, c.nome AS categoria FROM links l"
-            f" LEFT JOIN categorias c ON c.id = l.categoria_id AND c.excluido_em IS NULL"
-            f" WHERE {onde} ORDER BY l.criado_em DESC, l.id DESC LIMIT ? OFFSET ?",
-            [*args, config.POR_PAGINA, (pagina_n - 1) * config.POR_PAGINA],
-        ).fetchall()
+        ids = None
+        if por_ideia:
+            onde, args = db.filtro_sql(conta_id, "", categoria, bool(revisar))
+            try:
+                ids = semantica.buscar(con, q, onde, args)
+            except Exception:
+                log.exception("Busca semântica indisponível")
+                aviso_busca = "Busca por ideia indisponível. Mostrando resultados por palavras."
+        consulta = (
+            "SELECT l.*, c.nome AS categoria FROM links l"
+            " LEFT JOIN categorias c ON c.id = l.categoria_id AND c.excluido_em IS NULL"
+        )
+        if ids is None:
+            onde, args = db.filtro_sql(conta_id, q, categoria, bool(revisar))
+            total = con.execute(f"SELECT COUNT(*) FROM links l WHERE {onde}", args).fetchone()[0]
+            links = con.execute(
+                consulta + f" WHERE {onde} ORDER BY l.criado_em DESC, l.id DESC LIMIT ? OFFSET ?",
+                [*args, config.POR_PAGINA, inicio],
+            ).fetchall()
+        else:
+            total = len(ids)
+            pagina_ids = ids[inicio : inicio + config.POR_PAGINA]
+            marcas = ",".join("?" for _ in pagina_ids)
+            linhas = con.execute(consulta + f" WHERE {onde} AND l.id IN ({marcas})", [*args, *pagina_ids])
+            por_id = {l["id"]: l for l in linhas}
+            links = [por_id[i] for i in pagina_ids if i in por_id]
         categorias = con.execute(
             "SELECT c.id, c.nome, COUNT(l.id) AS n FROM categorias c"
             " LEFT JOIN links l ON l.categoria_id = c.id AND l.conta_id = c.conta_id AND l.excluido_em IS NULL"
@@ -318,7 +339,13 @@ def galeria(request: Request, q: str = "", categoria: str = "", revisar: int = 0
         pendentes = db.pendentes(con, conta_id)
 
     def endereco(**troca) -> str:
-        base = {"q": q, "categoria": categoria, "revisar": revisar or "", "pagina_n": ""} | troca
+        base = {
+            "q": q,
+            "ideias": int(por_ideia),
+            "categoria": categoria,
+            "revisar": revisar or "",
+            "pagina_n": "",
+        } | troca
         consulta = urlencode({k: v for k, v in base.items() if v not in ("", None, 0)})
         return "/" + (f"?{consulta}" if consulta else "")
 
@@ -333,6 +360,8 @@ def galeria(request: Request, q: str = "", categoria: str = "", revisar: int = 0
         sem=sem,
         pendentes=pendentes,
         q=q,
+        por_ideia=por_ideia,
+        aviso_busca=aviso_busca,
         categoria=categoria,
         revisar=bool(revisar),
         pagina_n=pagina_n,

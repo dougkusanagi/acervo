@@ -17,6 +17,20 @@ Galeria pessoal para guardar links e posts do X, organizados por assunto por um 
 - Remover um link, com opção de desfazer. Um item removido não volta numa nova importação.
 - Tema claro, escuro ou do sistema.
 
+## Busca local por ideia
+
+Na galeria web, marque **Por ideia** e descreva o que procura, por exemplo “como organizar filtros em painéis”. A busca ordena os links por semelhança de significado, inclusive entre idiomas. Desmarque a opção para procurar palavras, autores ou endereços exatos.
+
+Para preparar uma nova instalação, execute na raiz do projeto com o mesmo usuário que roda a galeria e com o banco configurado no `.env`.
+
+```bash
+uv run --env-file .env python -m app.semantica
+```
+
+O comando baixa o MiniLM multilíngue quantizado e indexa os links ativos. As consultas rodam na CPU, sem enviar textos ao provedor do modelo. A busca reaproveita os vetores no SQLite e atualiza os itens novos ou alterados na próxima pesquisa. Sem o modelo, a galeria avisa e usa a busca por palavras.
+
+O modelo lê os primeiros 128 tokens do conjunto de título, OCR, texto, autor e domínio. Trechos no fim de posts longos podem ficar de fora. O índice e o texto extraído das imagens ficam no computador, fora da sincronização D1. A busca aproveita o OCR feito pela fila a partir desta versão, sem baixar imagens antigas novamente.
+
 ## Limites conhecidos
 
 - O Laya escolhe entre as categorias que você define; ele não cria categorias. Num teste com 14 textos e 9 categorias, sem treino, ele acertou 7. Use "A revisar" e a correção manual. Descrições claras das categorias ajudam.

@@ -186,10 +186,10 @@ class Fundo:
             categorias = cats_por_conta.get(link["conta_id"], [])
             por_nome = {c["nome"]: c["id"] for c in categorias}
             criterios = {c["nome"]: c["descricao"] or c["nome"] for c in categorias}
+            texto_ocr = ""
             if link["categoria_manual"]:
                 resultado = (link["categoria_id"], link["confianca"])  # a escolha do usuário é mantida
             else:
-                texto_ocr = ""
                 if len(criterios) >= 2 and ocr.precisa_ocr(link["titulo"], link["texto"], link["imagem"]):
                     texto_ocr = self.ler_ocr(link["imagem"])
                 if len(criterios) < 2 or not (link["titulo"] or link["texto"] or texto_ocr):
@@ -207,6 +207,12 @@ class Fundo:
                         self.erro = f"{type(e).__name__}: {e}"[:300]
                         return False
             with db.conectar() as con:
+                if texto_ocr:
+                    con.execute(
+                        "INSERT OR REPLACE INTO busca_ocr(link_id, imagem, texto)"
+                        " SELECT id, imagem, ? FROM links WHERE id = ? AND imagem = ? AND conta_id = ?",
+                        (texto_ocr, link["id"], link["imagem"], link["conta_id"]),
+                    )
                 con.execute(
                     "UPDATE links SET categoria_id = ?, confianca = ?, estado = 'pronto', atualizado_em = ?"
                     " WHERE id = ? AND estado = 'classificar'",

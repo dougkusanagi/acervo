@@ -18,9 +18,12 @@
     <label class="so-leitor" for="q">Buscar nos links salvos</label>
     <div class="campo-icone">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <input id="q" name="q" type="search" value="{{ q }}" placeholder="Buscar texto, autor ou site">
+      <input id="q" name="q" type="search" value="{{ q }}" placeholder="Buscar no acervo">
       <kbd class="atalho" aria-hidden="true">/</kbd>
     </div>
+    <label class="modo-ideia" title="Descreva o que procura, mesmo em outro idioma">
+      <input type="checkbox" name="ideias" value="1"{% if por_ideia %} checked{% endif %}> Por ideia
+    </label>
     <button class="botao" type="submit">Buscar</button>
     <button class="icone fechar-busca-mobile" type="button" data-fechar-busca aria-label="Fechar busca">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
@@ -28,6 +31,11 @@
   </form>
 </section>
 
+{% if aviso_busca %}
+<p class="apoio" role="status">{{ aviso_busca }}</p>
+{% elif por_ideia %}
+<p class="apoio" role="status">{{ total }} {{ 'resultado' if total == 1 else 'resultados' }} por relevância · <a href="{{ endereco(ideias=0) }}">Buscar por palavras</a></p>
+{% endif %}
 <nav class="filtros" aria-label="Filtrar por categoria">
   <a class="chip" href="{{ endereco(categoria='', revisar='') }}" {% if not categoria and not revisar %}aria-current="true"{% endif %}>Todos <b>{{ geral }}</b></a>
   {% if a_revisar %}<a class="chip chip-revisar" href="{{ endereco(categoria='', revisar=1) }}" {% if revisar %}aria-current="true"{% endif %} title="Links em que o modelo teve pouca certeza da categoria">A revisar <b>{{ a_revisar }}</b></a>{% endif %}

@@ -42,6 +42,10 @@ def test_fundo_classifica_post_sem_texto_usando_ocr(banco_limpo):
     assert "Guia de SQLite e Python em produção" in falso.ultimo_texto
 
     with db.conectar() as con:
+        assert (
+            con.execute("SELECT texto FROM busca_ocr WHERE link_id = ?", (lid,)).fetchone()[0]
+            == "Guia de SQLite e Python em produção"
+        )
         row = con.execute("SELECT estado, categoria_id, confianca FROM links WHERE id = ?", (lid,)).fetchone()
     assert row["estado"] == "pronto"
     assert row["categoria_id"] is not None
