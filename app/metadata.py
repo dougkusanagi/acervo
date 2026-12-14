@@ -49,7 +49,7 @@ def _baixar(url: str) -> tuple[str, httpx.Response]:
                     return url, r
             except httpx.HTTPError as e:
                 raise FalhaMetadados("O site não respondeu.") from e
-    raise FalhaMetadados("O site redirecionou vezes demais.")
+    raise FalhaMetadados("O site redirecionou várias vezes e a página não carregou.")
 
 
 def _post_do_x(id_post: str) -> dict:
