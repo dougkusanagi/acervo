@@ -12,7 +12,7 @@ import kotlin.coroutines.resume
 
 /**
  * OCR local 100% offline usando ML Kit Text Recognition.
- * Só é acionado quando o post tem imagem e pouco texto, para ajudar a sugerir a categoria na hora.
+ * Usado na sugestão de categoria e na leitura das imagens antigas.
  */
 object OcrLocal {
     private const val LIMITE_BYTES = 5_000_000
@@ -42,16 +42,22 @@ object OcrLocal {
                 if (!resp.isSuccessful) return ""
                 val ct = resp.header("Content-Type").orEmpty()
                 if (ct.isNotBlank() && !ct.contains("image", ignoreCase = true)) return ""
-                val data = resp.body?.bytes() ?: return ""
-                if (data.size > LIMITE_BYTES) return ""
-                data
+                val body = resp.body ?: return ""
+                if (body.contentLength() > LIMITE_BYTES) return ""
+                val source = body.source()
+                if (source.request(LIMITE_BYTES + 1L)) return ""
+                source.readByteArray()
             }
         } catch (_: Exception) {
             return ""
         }
 
         val bitmap = try {
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true; inSampleSize = 1 }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+            while (maxOf(opts.outWidth, opts.outHeight) / opts.inSampleSize > 2048) opts.inSampleSize *= 2
+            opts.inJustDecodeBounds = false
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
         } catch (_: Exception) {
             null
         } ?: return ""
@@ -61,6 +67,7 @@ object OcrLocal {
             val input = InputImage.fromBitmap(bitmap, 0)
             suspendCancellableCoroutine { cont ->
                 recognizer.process(input)
+                    .addOnCompleteListener { recognizer.close(); bitmap.recycle() }
                     .addOnSuccessListener { result ->
                         val texto = result.text.replace(Regex("\\s+"), " ").trim().take(1000)
                         if (cont.isActive) cont.resume(texto)
@@ -69,10 +76,10 @@ object OcrLocal {
                         if (cont.isActive) cont.resume("")
                     }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (_: Exception) {
             ""
-        } finally {
-            bitmap.recycle()
         }
     }
 }

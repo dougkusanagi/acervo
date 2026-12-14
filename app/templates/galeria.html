@@ -1,36 +1,27 @@
 {% extends "base.html" %}
 {% set secao = 'galeria' %}
+{% block busca_topo %}
+<form class="busca" method="get" action="/" role="search" data-barra-topo{% if q %} data-busca-aberta="1"{% endif %}>
+  {% if categoria %}<input type="hidden" name="categoria" value="{{ categoria }}">{% endif %}
+  {% if revisar %}<input type="hidden" name="revisar" value="1">{% endif %}
+  <button class="icone" type="submit" aria-label="Buscar" title="Buscar (Enter)">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+  </button>
+  <input id="q" name="q" type="search" value="{{ q }}" placeholder="Buscar" aria-label="Buscar no acervo" aria-keyshortcuts="/" maxlength="200">
+  <kbd aria-hidden="true">/</kbd>
+  <button class="icone" data-limpar-busca type="button" aria-label="Limpar busca" title="Limpar busca">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+  </button>
+  <label class="modo-ideia" title="Buscar pelo significado, inclusive em outros idiomas">
+    <input type="checkbox" role="switch" name="ideias" value="1"{% if por_ideia %} checked{% endif %}>
+    Por ideia
+  </label>
+</form>
+<button class="botao botao-principal nav-larga novo-link" aria-label="Novo link" type="button" data-abrir-adicionar aria-haspopup="dialog" aria-keyshortcuts="N" title="Novo link (N)">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+</button>
+{% endblock %}
 {% block conteudo %}
-<section class="barra" data-barra-topo{% if q %} data-busca-aberta="1"{% endif %}>
-  <form class="adicionar" method="get" action="/compartilhar">
-    <input type="hidden" name="de" value="galeria">
-    <label class="so-leitor" for="novo-url">Link para salvar</label>
-    <div class="campo-icone">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 1 0-7.07-7.07L11.4 4.5M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 1 0 7.07 7.07l1.4-1.4"/></svg>
-      <input id="novo-url" name="url" type="url" inputmode="url" required placeholder="Cole um link para salvar">
-      <kbd class="atalho" aria-hidden="true">N</kbd>
-    </div>
-    <button class="botao botao-principal" type="submit">Salvar</button>
-  </form>
-  <form class="busca" method="get" action="/" role="search">
-    {% if categoria %}<input type="hidden" name="categoria" value="{{ categoria }}">{% endif %}
-    {% if revisar %}<input type="hidden" name="revisar" value="1">{% endif %}
-    <label class="so-leitor" for="q">Buscar nos links salvos</label>
-    <div class="campo-icone">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <input id="q" name="q" type="search" value="{{ q }}" placeholder="Buscar no acervo">
-      <kbd class="atalho" aria-hidden="true">/</kbd>
-    </div>
-    <label class="modo-ideia" title="Descreva o que procura, mesmo em outro idioma">
-      <input type="checkbox" name="ideias" value="1"{% if por_ideia %} checked{% endif %}> Por ideia
-    </label>
-    <button class="botao" type="submit">Buscar</button>
-    <button class="icone fechar-busca-mobile" type="button" data-fechar-busca aria-label="Fechar busca">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
-    </button>
-  </form>
-</section>
-
 {% if aviso_busca %}
 <p class="apoio" role="status">{{ aviso_busca }}</p>
 {% elif por_ideia %}

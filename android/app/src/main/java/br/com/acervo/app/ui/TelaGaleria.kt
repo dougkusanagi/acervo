@@ -86,6 +86,7 @@ fun TelaGaleria(
     estado: EstadoUi,
     buscaAberta: Boolean,
     onFecharBusca: () -> Unit,
+    onAlternarIdeias: () -> Unit,
     onBuscar: (String) -> Unit,
     onFiltrarCategoria: (Long?, Boolean, Boolean) -> Unit,
     onMudarCategoria: (Long, Long?) -> Unit,
@@ -168,14 +169,20 @@ fun TelaGaleria(
                         OutlinedTextField(
                             value = estado.busca,
                             onValueChange = onBuscar,
-                            placeholder = { Text("Buscar texto, autor ou site") },
+                            placeholder = { Text("Buscar") },
                             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                             trailingIcon = {
-                                IconButton(onClick = {
-                                    onBuscar("")
-                                    onFecharBusca()
-                                }) {
-                                    Icon(Icons.Default.Close, contentDescription = "Fechar busca")
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    androidx.compose.material3.FilterChip(
+                                        selected = estado.porIdeia,
+                                        onClick = onAlternarIdeias,
+                                        label = { Text("Por ideia") },
+                                    )
+                                    IconButton(onClick = {
+                                        if (estado.busca.isBlank()) onFecharBusca() else onBuscar("")
+                                    }) {
+                                        Icon(Icons.Default.Close, contentDescription = if (estado.busca.isBlank()) "Fechar busca" else "Limpar busca")
+                                    }
                                 }
                             },
                             singleLine = true,
@@ -187,6 +194,9 @@ fun TelaGaleria(
                         )
                     }
 
+                    if (estado.buscandoIdeias) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
                     // Pílulas de filtro (com "A revisar" em destaque logo após "Todos")
                     Row(
                         modifier = Modifier

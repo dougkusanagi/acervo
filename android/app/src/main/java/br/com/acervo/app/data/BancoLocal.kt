@@ -8,6 +8,25 @@ import android.database.sqlite.SQLiteOpenHelper
 
 class BancoLocal(context: Context) : SQLiteOpenHelper(context, "acervo.db", null, 1) {
 
+    override fun onOpen(db: SQLiteDatabase) {
+        super.onOpen(db)
+        db.execSQL("CREATE TABLE IF NOT EXISTS busca_vetores(link_id INTEGER PRIMARY KEY REFERENCES links(id) ON DELETE CASCADE, chave TEXT NOT NULL, vetor BLOB NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS busca_ocr(link_id INTEGER PRIMARY KEY REFERENCES links(id) ON DELETE CASCADE, imagem TEXT NOT NULL, texto TEXT NOT NULL)")
+    }
+
+    fun lerOcr(link: LinkItem): String = readableDatabase.rawQuery(
+        "SELECT texto FROM busca_ocr WHERE link_id=? AND imagem=?",
+        arrayOf(link.id.toString(), link.imagem)
+    ).use { if (it.moveToFirst()) it.getString(0) else "" }
+
+    fun salvarOcr(contaId: String, id: Long, imagem: String, texto: String) {
+        if (texto.isBlank()) return
+        writableDatabase.execSQL(
+            "INSERT OR REPLACE INTO busca_ocr SELECT id, imagem, ? FROM links WHERE conta_id=? AND id=? AND imagem=? AND excluido_em IS NULL",
+            arrayOf(texto, contaId, id, imagem)
+        )
+    }
+
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
         db.setForeignKeyConstraintsEnabled(true)

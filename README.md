@@ -19,9 +19,11 @@ Galeria pessoal para guardar links e posts do X, organizados por assunto por um 
 
 ## Busca local por ideia
 
-Na galeria web, marque **Por ideia** e descreva o que procura, por exemplo “como organizar filtros em painéis”. A busca ordena os links por semelhança de significado, inclusive entre idiomas. Desmarque a opção para procurar palavras, autores ou endereços exatos.
+Na galeria web ou no Android, marque **Por ideia** e descreva o que procura, por exemplo “como organizar filtros em painéis”. A busca ordena os links por semelhança de significado, inclusive entre idiomas. Desmarque a opção para procurar palavras, autores ou endereços exatos.
 
-Para preparar uma nova instalação, execute na raiz do projeto com o mesmo usuário que roda a galeria e com o banco configurado no `.env`.
+Na web, pressione `/` para buscar e `N` para abrir **Novo link**. Use `Esc` para sair do campo sem apagar a consulta ou para fechar a janela. O botão × dentro da busca limpa a consulta e mantém os filtros.
+
+Para preparar uma nova instalação no computador, execute na raiz do projeto com o mesmo usuário que roda a galeria e com o banco configurado no `.env`.
 
 ```bash
 uv run --env-file .env python -m app.semantica
@@ -29,7 +31,11 @@ uv run --env-file .env python -m app.semantica
 
 O comando baixa o MiniLM multilíngue quantizado e indexa os links ativos. As consultas rodam na CPU, sem enviar textos ao provedor do modelo. A busca reaproveita os vetores no SQLite e atualiza os itens novos ou alterados na próxima pesquisa. Sem o modelo, a galeria avisa e usa a busca por palavras.
 
-O modelo lê os primeiros 128 tokens do conjunto de título, OCR, texto, autor e domínio. Trechos no fim de posts longos podem ficar de fora. O índice e o texto extraído das imagens ficam no computador, fora da sincronização D1. A busca aproveita o OCR feito pela fila a partir desta versão, sem baixar imagens antigas novamente.
+O modelo lê os primeiros 128 tokens do conjunto de título, OCR, texto, autor e domínio. Trechos no fim de posts longos podem ficar de fora. O índice e o texto extraído das imagens ficam em cada dispositivo, fora da sincronização D1.
+
+Para processar as imagens antigas no computador, use `uv run --env-file .env python -m app.reprocessar_ocr` depois de preparar o modelo. O comando baixa imagens de links ativos ainda sem OCR, preserva as categorias e atualiza o índice. Uma nova execução tenta novamente as imagens que ficaram sem texto.
+
+No Android, o Gradle reutiliza o modelo do cache local da Hugging Face ou baixa e verifica os arquivos durante a compilação. O APK inclui o modelo para uso offline. A primeira busca por ideia prepara o índice no aparelho e pode demorar. Para incluir texto de imagens antigas, use **Conexões → Ler imagens antigas** com o aplicativo aberto e conexão à internet.
 
 ## Limites conhecidos
 

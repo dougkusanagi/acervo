@@ -150,6 +150,7 @@ class MainActivity : ComponentActivity() {
                                     buscaAberta = buscaAberta,
                                     onFecharBusca = { buscaAberta = false },
                                     onBuscar = vm::atualizarBusca,
+                                    onAlternarIdeias = vm::alternarIdeias,
                                     onFiltrarCategoria = vm::filtrarCategoria,
                                     onMudarCategoria = vm::mudarCategoriaLink,
                                     onExcluirLink = vm::excluirLink,
@@ -173,6 +174,7 @@ class MainActivity : ComponentActivity() {
                                 3 -> TelaConexoes(
                                     estado = estado,
                                     onSincronizarAgora = vm::sincronizarAgora,
+                                    onLerImagens = vm::lerImagens,
                                     onSalvarNuvem = vm::salvarConfigNuvem,
                                     onAlterarTema = vm::alterarTema,
                                     onSair = vm::sair,

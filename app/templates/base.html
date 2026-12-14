@@ -36,6 +36,7 @@
 {% if not sem_menu %}
 <header class="topo">
   <a class="marca" href="/"><img src="{{ estatico('icone.svg') }}" alt="" width="26" height="26">Acervo</a>
+  {% block busca_topo %}{% endblock %}
   <nav class="nav-larga" aria-label="Principal">
     <a href="/" {% if secao == 'galeria' %}aria-current="page"{% endif %}>Galeria</a>
     <a href="/categorias" {% if secao == 'categorias' %}aria-current="page"{% endif %}>Categorias</a>

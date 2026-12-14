@@ -5,10 +5,13 @@ plugins {
 }
 
 android {
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/minilm"))
+    androidResources.noCompress += "onnx"
     namespace = "br.com.acervo.app"
     compileSdk = 36
 
     defaultConfig {
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         applicationId = "br.com.acervo.app"
         minSdk = 26
         targetSdk = 36
@@ -42,6 +45,10 @@ android {
 }
 
 dependencies {
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
+    implementation("com.google.code.gson:gson:2.13.1")
     val composeBom = platform("androidx.compose:compose-bom:2025.04.01")
     implementation(composeBom)
     implementation("androidx.core:core-ktx:1.15.0")
@@ -62,3 +69,4 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }
+apply(from = "modelo.gradle.kts")

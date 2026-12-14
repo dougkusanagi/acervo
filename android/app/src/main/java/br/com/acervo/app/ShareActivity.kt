@@ -196,7 +196,11 @@ private fun PainelCompartilhamentoRapido(
                 withContext(Dispatchers.IO) { banco.atualizarMetadadosLink(contaId, id, meta) }
                 if (categoriaSelecionadaId == null) {
                     val textoOcr = if (OcrLocal.precisaOcr(meta.titulo, meta.texto, meta.imagem)) {
-                        withContext(Dispatchers.IO) { OcrLocal.extrairTextoImagem(meta.imagem) }
+                        withContext(Dispatchers.IO) {
+                            OcrLocal.extrairTextoImagem(meta.imagem).also {
+                                banco.salvarOcr(contaId, id, meta.imagem, it)
+                            }
+                        }
                     } else ""
                     val textoParaPalpite = listOf(meta.titulo, meta.texto, textoOcr, meta.autor, url).joinToString(" ")
                     sugestaoLocalId = BuscadorMetadados.sugerirCategoriaLocal(textoParaPalpite, cats)?.id

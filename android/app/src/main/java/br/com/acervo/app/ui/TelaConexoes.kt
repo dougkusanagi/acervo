@@ -39,6 +39,7 @@ import br.com.acervo.app.data.TemaApp
 @Composable
 fun TelaConexoes(
     estado: EstadoUi,
+    onLerImagens: () -> Unit,
     onSincronizarAgora: () -> Unit,
     onSalvarNuvem: (String, String, String) -> Unit,
     onAlterarTema: (TemaApp) -> Unit,
@@ -167,6 +168,11 @@ fun TelaConexoes(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Busca por ideia", style = MaterialTheme.typography.titleMedium)
+                Text("Baixe as imagens antigas para reconhecer o texto no aparelho. Prefira uma rede Wi-Fi e mantenha o app aberto.")
+                OutlinedButton(onClick = onLerImagens, enabled = estado.progressoOcr == null) {
+                    Text(estado.progressoOcr ?: "Ler imagens antigas")
+                }
                 Text("Sobre", style = MaterialTheme.typography.titleMedium)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),

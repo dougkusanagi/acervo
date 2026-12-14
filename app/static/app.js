@@ -38,10 +38,11 @@ menu?.addEventListener('click', (e) => { if (e.target === menu) menu.close(); })
 
 const drawerAdicionar = document.getElementById('drawer-adicionar');
 const inputMobileUrl = document.getElementById('mobile-novo-url');
-document.querySelector('[data-abrir-adicionar]')?.addEventListener('click', () => {
+function abrirAdicionar() {
   drawerAdicionar?.showModal();
   inputMobileUrl?.focus();
-});
+}
+document.querySelectorAll('[data-abrir-adicionar]').forEach(btn => btn.addEventListener('click', abrirAdicionar));
 drawerAdicionar?.addEventListener('click', (e) => { if (e.target === drawerAdicionar) drawerAdicionar.close(); });
 document.querySelector('[data-colar-link]')?.addEventListener('click', async () => {
   if (!inputMobileUrl) return;
@@ -77,6 +78,11 @@ const definirBuscaAberta = (aberta) => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     campoBusca.focus({ preventScroll: true });
   } else {
+    if (new URLSearchParams(location.search).has('q')) {
+      campoBusca.value = '';
+      barraTopo.requestSubmit();
+      return;
+    }
     campoBusca.value = '';
     filtrarCartoesLocal('');
     delete barraTopo.dataset.buscaAberta;
@@ -91,13 +97,68 @@ btnAbrirBusca?.addEventListener('click', () => {
   }
   definirBuscaAberta(barraTopo.dataset.buscaAberta !== '1');
 });
-document.querySelector('[data-fechar-busca]')?.addEventListener('click', () => definirBuscaAberta(false));
-campoBusca?.addEventListener('input', () => filtrarCartoesLocal(campoBusca.value));
+const modoIdeia = barraTopo?.querySelector('[name=ideias]');
+const filtrarBusca = () => filtrarCartoesLocal(modoIdeia.checked ? '' : campoBusca.value);
+campoBusca?.addEventListener('input', filtrarBusca);
+modoIdeia?.addEventListener('change', () => {
+  filtrarBusca();
+  if (campoBusca.value.trim()) barraTopo.requestSubmit();
+  else campoBusca.focus();
+});
+document.querySelector('[data-limpar-busca]')?.addEventListener('click', () => {
+  campoBusca.value = '';
+  filtrarCartoesLocal('');
+  campoBusca.focus();
+  if (new URLSearchParams(location.search).has('q')) barraTopo.requestSubmit();
+});
 if (new URLSearchParams(location.search).get('buscar') === '1' && barraTopo && campoBusca) {
   definirBuscaAberta(true);
 } else if (barraTopo?.dataset.buscaAberta === '1') {
   btnAbrirBusca?.setAttribute('aria-expanded', 'true');
   btnAbrirBusca?.setAttribute('aria-label', 'Fechar busca');
+}
+
+// No toque e no trackpad, a rolagem horizontal é nativa.
+const filtros = document.querySelector('.filtros');
+if (filtros) {
+  const bordas = () => {
+    filtros.classList.toggle('com-anterior', filtros.scrollLeft > 1);
+    filtros.classList.toggle('com-proxima', filtros.scrollLeft + filtros.clientWidth < filtros.scrollWidth - 1);
+  };
+  filtros.addEventListener('scroll', bordas, { passive: true });
+  new ResizeObserver(bordas).observe(filtros);
+  filtros.querySelector('[aria-current]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+
+  filtros.addEventListener('wheel', (e) => {
+    if (e.ctrlKey || e.shiftKey || e.deltaX || !e.deltaY) return;
+    const antes = filtros.scrollLeft;
+    filtros.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+    if (antes !== filtros.scrollLeft) e.preventDefault();
+  }, { passive: false });
+
+  let inicio;
+  filtros.addEventListener('dragstart', (e) => e.preventDefault());
+  filtros.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || filtros.scrollWidth <= filtros.clientWidth) return;
+    inicio = { id: e.pointerId, x: e.clientX, esquerda: filtros.scrollLeft };
+  });
+  filtros.addEventListener('pointermove', (e) => {
+    if (inicio?.id !== e.pointerId || !(e.buttons & 1)) return;
+    const dx = e.clientX - inicio.x;
+    if (!filtros.hasPointerCapture(e.pointerId)) {
+      if (Math.abs(dx) < 5) return;
+      filtros.setPointerCapture(e.pointerId);
+      filtros.classList.add('arrastando');
+    }
+    filtros.scrollLeft = inicio.esquerda - dx;
+  });
+  const soltar = () => {
+    inicio = null;
+    filtros.classList.remove('arrastando');
+  };
+  filtros.addEventListener('pointerup', soltar);
+  filtros.addEventListener('pointercancel', soltar);
+  filtros.addEventListener('lostpointercapture', soltar);
 }
 
 // Aviso temporário, com ação opcional.
@@ -401,13 +462,18 @@ document.querySelectorAll('[data-link]').forEach((cartao) => {
 // Atalhos rápidos no teclado (desktop): "/" foca a busca, "n" foca o campo de novo link.
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || !menuCat.hidden) return;
-  if (document.activeElement?.matches('input, textarea, select, [contenteditable]')) return;
-  if (e.key === '/') {
-    const q = document.getElementById('q');
-    if (q) { e.preventDefault(); q.focus(); q.select(); }
-  } else if (e.key === 'n' || e.key === 'N') {
-    const u = document.getElementById('novo-url');
-    if (u) { e.preventDefault(); u.focus(); }
+  if (e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return;
+  if (e.target.matches('input, textarea, select, [contenteditable]')) {
+    if (e.key === 'Escape') { e.preventDefault(); e.target.blur(); }
+    return;
+  }
+  if (e.key === '/' && campoBusca) {
+    e.preventDefault();
+    definirBuscaAberta(true);
+    campoBusca.select();
+  } else if (e.key.toLowerCase() === 'n' && drawerAdicionar) {
+    e.preventDefault();
+    abrirAdicionar();
   }
 });
 
@@ -415,7 +481,7 @@ document.addEventListener('keydown', (e) => {
 const fila = document.getElementById('fila');
 if (fila && Number(fila.dataset.pendentes) > 0) {
   let ultimo = Number(fila.dataset.pendentes);
-  const ocupado = () => document.activeElement?.matches('input, select') || !toast.hidden || menu?.open || !menuCat.hidden;
+  const ocupado = () => document.activeElement?.matches('input, select') || !toast.hidden || menu?.open || drawerAdicionar?.open || !menuCat.hidden;
   const timer = setInterval(async () => {
     if (document.hidden) return;
     try {

@@ -3,6 +3,8 @@ package br.com.acervo.app.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import br.com.acervo.app.AcervoApp
+import br.com.acervo.app.data.OcrLocal
 import br.com.acervo.app.data.BancoLocal
 import br.com.acervo.app.data.BuscadorMetadados
 import br.com.acervo.app.data.Categoria
@@ -33,6 +35,9 @@ data class EstadoUi(
     val categorias: List<Categoria> = emptyList(),
     val resumo: ResumoDashboard = ResumoDashboard(),
     val busca: String = "",
+    val porIdeia: Boolean = false,
+    val buscandoIdeias: Boolean = false,
+    val progressoOcr: String? = null,
     val filtroCategoriaId: Long? = null,
     val filtroSemCategoria: Boolean = false,
     val filtroRevisar: Boolean = false,
@@ -53,6 +58,9 @@ data class EstadoUi(
 
 class AcervoViewModel(application: Application) : AndroidViewModel(application) {
     private val banco = BancoLocal(application)
+    private val modelo get() = getApplication<AcervoApp>().buscaSemantica
+    private var tarefaBusca: kotlinx.coroutines.Job? = null
+    private var tarefaOcr: kotlinx.coroutines.Job? = null
     private val prefs = Preferencias(application)
 
     private val _estado = MutableStateFlow(EstadoUi())
@@ -234,11 +242,14 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun sair() {
+        tarefaBusca?.cancel()
+        tarefaOcr?.cancel()
         prefs.contaAtivaId = null
         SyncWorker.agendar(getApplication(), false)
         _estado.update {
             it.copy(
                 conta = null,
+                busca = "", porIdeia = false, buscandoIdeias = false, progressoOcr = null,
                 links = emptyList(),
                 linksParaTriagem = emptyList(),
                 categorias = emptyList(),
@@ -247,10 +258,47 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun atualizarBusca(texto: String) {
-        _estado.update { it.copy(busca = texto) }
+    fun lerImagens() {
         val cid = _estado.value.conta?.id ?: return
-        viewModelScope.launch(Dispatchers.IO) { recarregarDados(cid) }
+        if (tarefaOcr?.isActive == true) return
+        tarefaOcr = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val links = banco.listarLinks(cid, limite = -1).filter { it.imagem.isNotBlank() && banco.lerOcr(it).isBlank() }
+                var lidos = 0
+                for ((i, link) in links.withIndex()) {
+                    if (_estado.value.conta?.id != cid) return@launch
+                    _estado.update { it.copy(progressoOcr = "Lendo imagem ${i + 1} de ${links.size}") }
+                    val texto = OcrLocal.extrairTextoImagem(link.imagem)
+                    if (texto.isNotBlank()) {
+                        banco.salvarOcr(cid, link.id, link.imagem, texto)
+                        lidos++
+                    }
+                }
+                _estado.update { it.copy(mensagem = "Texto encontrado em $lidos de ${links.size} imagens.") }
+                recarregarDados(cid)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _estado.update { if (it.conta?.id == cid) it.copy(erro = "Não foi possível concluir a leitura das imagens.") else it }
+            } finally {
+                _estado.update { if (it.conta?.id == cid) it.copy(progressoOcr = null) else it }
+            }
+        }
+    }
+
+    fun alternarIdeias() {
+        _estado.update { it.copy(porIdeia = !it.porIdeia) }
+        atualizarBusca(_estado.value.busca)
+    }
+
+    fun atualizarBusca(texto: String) {
+        tarefaBusca?.cancel()
+        _estado.update { it.copy(busca = texto, buscandoIdeias = it.porIdeia && texto.isNotBlank()) }
+        val cid = _estado.value.conta?.id ?: return
+        tarefaBusca = viewModelScope.launch(Dispatchers.IO) {
+            if (_estado.value.buscandoIdeias) kotlinx.coroutines.delay(350)
+            recarregarDados(cid)
+        }
     }
 
     fun filtrarCategoria(categoriaId: Long?, semCategoria: Boolean = false, revisar: Boolean = false) {
@@ -563,13 +611,24 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun recarregarDados(contaId: String) {
         val st = _estado.value
-        val links = banco.listarLinks(
-            contaId = contaId,
-            busca = st.busca,
-            categoriaId = st.filtroCategoriaId,
-            semCategoria = st.filtroSemCategoria,
-            apenasRevisar = st.filtroRevisar,
+        fun mesmaBusca(atual: EstadoUi) = atual.conta?.id == contaId && atual.busca == st.busca &&
+            atual.porIdeia == st.porIdeia && atual.filtroCategoriaId == st.filtroCategoriaId &&
+            atual.filtroSemCategoria == st.filtroSemCategoria && atual.filtroRevisar == st.filtroRevisar
+        if (!mesmaBusca(st)) return
+        fun listar(ideias: Boolean) = banco.listarLinks(
+            contaId, if (ideias) "" else st.busca, st.filtroCategoriaId,
+            st.filtroSemCategoria, st.filtroRevisar, limite = if (ideias) -1 else 200,
         )
+        var falha = false
+        val links = if (st.porIdeia && st.busca.isNotBlank()) {
+            try {
+                modelo.buscar(banco, listar(true), st.busca) { mesmaBusca(_estado.value) }
+            } catch (e: Exception) {
+                android.util.Log.e("Acervo", "Busca local indisponível", e)
+                falha = true
+                listar(false)
+            }
+        } else listar(false)
         val revisar = banco.listarLinks(contaId = contaId, apenasRevisar = true, limite = 50)
         val semCat = banco.listarLinks(contaId = contaId, semCategoria = true, limite = 50)
         val vistos = HashSet<Long>()
@@ -577,7 +636,10 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
         val cats = banco.listarCategorias(contaId)
         val resumo = banco.resumoDashboard(contaId)
         _estado.update {
+            if (!mesmaBusca(it)) return@update it
             it.copy(
+                buscandoIdeias = false,
+                mensagem = if (falha) "Busca por ideia indisponível. Mostrando resultados por palavras." else it.mensagem,
                 links = links,
                 linksParaTriagem = triagem,
                 categorias = cats,
