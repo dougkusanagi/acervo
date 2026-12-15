@@ -93,3 +93,14 @@ def test_modelo_local_entre_idiomas():
     except LocalEntryNotFoundError:
         pytest.skip("MiniLM opcional ainda não instalado")
     assert v[0] @ v[1] > semantica.LIMIAR > v[0] @ v[2]
+
+
+def test_controle_busca_inteligente(cliente, vetores):
+    from bs4 import BeautifulSoup
+
+    for url, ativo in [("/", False), ("/?q=painel&ideias=1", True)]:
+        pagina = BeautifulSoup(cliente.get(url).text, "html.parser")
+        controle = pagina.select_one('input[role="switch"][aria-label="Busca inteligente"]')
+        assert controle.has_attr("checked") == ativo
+        assert controle.parent.find("svg") is not None
+        assert pagina.select_one("#q")["placeholder"] == ("Descreva o que procura…" if ativo else "Buscar")

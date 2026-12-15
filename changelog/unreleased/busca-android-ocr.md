@@ -1,3 +1,3 @@
-- Adicionado: busca local por ideia no Android e leitura de imagens antigas no computador e no celular.
+- Adicionado: busca inteligente local no Android e leitura de imagens antigas no computador e no celular.
 - Alterado: a busca e o botão Novo link ficam no cabeçalho da galeria web. Use `/` para buscar, `N` para adicionar e `Esc` para sair do campo ou fechar a janela.
 - Alterado: categorias em uma linha com rolagem horizontal e botão + compacto no cabeçalho.

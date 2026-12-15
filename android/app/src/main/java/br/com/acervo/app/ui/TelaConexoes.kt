@@ -168,7 +168,7 @@ fun TelaConexoes(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Busca por ideia", style = MaterialTheme.typography.titleMedium)
+                Text("Busca inteligente", style = MaterialTheme.typography.titleMedium)
                 Text("Baixe as imagens antigas para reconhecer o texto no aparelho. Prefira uma rede Wi-Fi e mantenha o app aberto.")
                 OutlinedButton(onClick = onLerImagens, enabled = estado.progressoOcr == null) {
                     Text(estado.progressoOcr ?: "Ler imagens antigas")

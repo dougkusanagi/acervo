@@ -17,9 +17,9 @@ Galeria pessoal para guardar links e posts do X, organizados por assunto por um 
 - Remover um link, com opção de desfazer. Um item removido não volta numa nova importação.
 - Tema claro, escuro ou do sistema.
 
-## Busca local por ideia
+## Busca inteligente local
 
-Na galeria web ou no Android, marque **Por ideia** e descreva o que procura, por exemplo “como organizar filtros em painéis”. A busca ordena os links por semelhança de significado, inclusive entre idiomas. Desmarque a opção para procurar palavras, autores ou endereços exatos.
+Na galeria web ou no Android, ative **Busca inteligente** pelo ícone de brilhos no campo de busca e descreva o que procura, por exemplo “como organizar filtros em painéis”. A busca ordena os links por semelhança de significado, inclusive entre idiomas. Desmarque a opção para procurar palavras, autores ou endereços exatos.
 
 Na web, pressione `/` para buscar e `N` para abrir **Novo link**. Use `Esc` para sair do campo sem apagar a consulta ou para fechar a janela. O botão × dentro da busca limpa a consulta e mantém os filtros.
 
@@ -35,7 +35,7 @@ O modelo lê os primeiros 128 tokens do conjunto de título, OCR, texto, autor e
 
 Para processar as imagens antigas no computador, use `uv run --env-file .env python -m app.reprocessar_ocr` depois de preparar o modelo. O comando baixa imagens de links ativos ainda sem OCR, preserva as categorias e atualiza o índice. Uma nova execução tenta novamente as imagens que ficaram sem texto.
 
-No Android, o Gradle reutiliza o modelo do cache local da Hugging Face ou baixa e verifica os arquivos durante a compilação. O APK inclui o modelo para uso offline. A primeira busca por ideia prepara o índice no aparelho e pode demorar. Para incluir texto de imagens antigas, use **Conexões → Ler imagens antigas** com o aplicativo aberto e conexão à internet.
+No Android, o Gradle reutiliza o modelo do cache local da Hugging Face ou baixa e verifica os arquivos durante a compilação. O APK inclui o modelo para uso offline. A primeira busca inteligente prepara o índice no aparelho e pode demorar. Para incluir texto de imagens antigas, use **Conexões → Ler imagens antigas** com o aplicativo aberto e conexão à internet.
 
 ## Limites conhecidos
 

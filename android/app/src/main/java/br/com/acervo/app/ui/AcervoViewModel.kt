@@ -639,7 +639,7 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
             if (!mesmaBusca(it)) return@update it
             it.copy(
                 buscandoIdeias = false,
-                mensagem = if (falha) "Busca por ideia indisponível. Mostrando resultados por palavras." else it.mensagem,
+                mensagem = if (falha) "Busca inteligente indisponível. Mostrando resultados por palavras." else it.mensagem,
                 links = links,
                 linksParaTriagem = triagem,
                 categorias = cats,

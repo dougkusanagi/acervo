@@ -30,7 +30,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -169,15 +176,30 @@ fun TelaGaleria(
                         OutlinedTextField(
                             value = estado.busca,
                             onValueChange = onBuscar,
-                            placeholder = { Text("Buscar") },
+                            placeholder = { Text(if (estado.porIdeia) "Descreva o que procura…" else "Buscar") },
                             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                             trailingIcon = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    androidx.compose.material3.FilterChip(
-                                        selected = estado.porIdeia,
-                                        onClick = onAlternarIdeias,
-                                        label = { Text("Por ideia") },
-                                    )
+                                    TooltipBox(
+                                        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                                        tooltip = {
+                                            PlainTooltip { Text("Busca inteligente — encontre pelo significado, mesmo em outro idioma") }
+                                        },
+                                        state = rememberTooltipState(),
+                                    ) {
+                                        val cor = MaterialTheme.colorScheme.primary
+                                        IconToggleButton(
+                                            checked = estado.porIdeia,
+                                            onCheckedChange = { onAlternarIdeias() },
+                                            colors = IconButtonDefaults.iconToggleButtonColors(
+                                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                checkedContentColor = cor,
+                                                checkedContainerColor = cor.copy(alpha = 0.14f),
+                                            ),
+                                        ) {
+                                            Icon(Icons.Default.AutoAwesome, contentDescription = "Busca inteligente")
+                                        }
+                                    }
                                     IconButton(onClick = {
                                         if (estado.busca.isBlank()) onFecharBusca() else onBuscar("")
                                     }) {

@@ -301,7 +301,7 @@ def galeria(request: Request, q: str = "", categoria: str = "", revisar: int = 0
                 ids = semantica.buscar(con, q, onde, args)
             except Exception:
                 log.exception("Busca semântica indisponível")
-                aviso_busca = "Busca por ideia indisponível. Mostrando resultados por palavras."
+                aviso_busca = "Busca inteligente indisponível. Mostrando resultados por palavras."
         consulta = (
             "SELECT l.*, c.nome AS categoria FROM links l"
             " LEFT JOIN categorias c ON c.id = l.categoria_id AND c.excluido_em IS NULL"

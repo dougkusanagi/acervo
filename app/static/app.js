@@ -101,6 +101,7 @@ const modoIdeia = barraTopo?.querySelector('[name=ideias]');
 const filtrarBusca = () => filtrarCartoesLocal(modoIdeia.checked ? '' : campoBusca.value);
 campoBusca?.addEventListener('input', filtrarBusca);
 modoIdeia?.addEventListener('change', () => {
+  campoBusca.placeholder = modoIdeia.checked ? 'Descreva o que procura…' : 'Buscar';
   filtrarBusca();
   if (campoBusca.value.trim()) barraTopo.requestSubmit();
   else campoBusca.focus();
