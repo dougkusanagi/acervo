@@ -75,4 +75,14 @@ class BuscadorMetadadosTest {
         val soStopwords = BuscadorMetadados.sugerirCategoriaLocal("Texto sobre isso com foco para mais uso", cats)
         assertNull(soStopwords)
     }
+
+    @Test
+    fun sugereCategoriaComNomeCompostoEscritoJunto() {
+        val cats = listOf(
+            Categoria(id = 1, contaId = "c", uid = "u1", nome = "Pixel-Art", descricao = "sprites e tilesets", atualizadoEm = ""),
+            Categoria(id = 2, contaId = "c", uid = "u2", nome = "Design", descricao = "tipografia", atualizadoEm = ""),
+        )
+        val cat = BuscadorMetadados.sugerirCategoriaLocal("The nexus interior sketch/mockup WIP #pixelart", cats)
+        assertEquals(1L, cat?.id)
+    }
 }

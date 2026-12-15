@@ -68,7 +68,7 @@ class PainelXActivity : ComponentActivity() {
                     val item = direto ?: ImportadorX.ultimoSalvo(prefs) ?: error("Sem post")
                     val cats = banco.listarCategorias(conta)
                     val atual = banco.buscarLinkPorUrl(conta, item.url)
-                    val sugestao = if (atual == null) BuscadorMetadados.sugerirCategoriaLocal(
+                    val sugestao = if (atual?.categoriaId == null) BuscadorMetadados.sugerirCategoriaLocal(
                         listOf(item.autor, item.texto, item.url).joinToString(" "), cats
                     )?.id else null
                     Triple(item, cats, atual to sugestao)

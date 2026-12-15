@@ -1,0 +1,1 @@
+- Corrigido: no Android, a categoria é sugerida quando o nome composto aparece junto no post (ex.: #pixelart para Pixel-Art) e também para posts já importados sem categoria.

@@ -211,6 +211,11 @@ object BuscadorMetadados {
             if (nomeNorm.length >= 2 && Regex("\\b${Regex.escape(nomeNorm)}\\b").containsMatchIn(alvo)) {
                 pontos += 5
             }
+            // "Pixel-Art" ou "UI UX" escritos juntos no post (#pixelart, uiux).
+            val nomeJunto = nomeNorm.replace(Regex("[^a-z0-9]"), "")
+            if (nomeJunto != nomeNorm && nomeJunto.length >= 4 && tokensAlvo.contains(nomeJunto)) {
+                pontos += 5
+            }
             tokenizar(cat.nome).forEach { tok ->
                 if (tokensAlvo.contains(tok)) pontos += 3
             }
