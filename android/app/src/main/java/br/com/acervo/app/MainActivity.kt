@@ -165,7 +165,11 @@ class MainActivity : ComponentActivity() {
                                 2 -> TelaImportarX(
                                     estado = estado,
                                     onSessaoCapturada = vm::registrarSessaoX,
-                                    onSalvarPostFeed = vm::salvarPostDaWebView,
+                                    onSalvarPostFeed = { url, autor, texto, imagem ->
+                                        startActivity(Intent(this@MainActivity, br.com.acervo.app.x.PainelXActivity::class.java)
+                                            .putExtra("url", url).putExtra("autor", autor.take(200))
+                                            .putExtra("texto", texto.take(8000)).putExtra("imagem", imagem.take(2000)))
+                                    },
                                     onDesconectar = vm::desconectarSessaoX,
                                     onImportarAgora = vm::importarItensSalvosX,
                                     onAlterarAuto = vm::alterarSyncAutomaticaX,

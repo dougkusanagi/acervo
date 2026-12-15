@@ -116,6 +116,12 @@ Os testes não carregam o modelo nem acessam a rede.
 
 ### App Android (`android/`)
 
+Para escolher a categoria ao salvar no X, conecte a mesma conta do X na tela **X.com e itens salvos**.
+
+- No feed integrado, toque no marcador do X ou em **+ Acervo**. Posts novos são salvos após oito segundos. Escolher uma categoria pausa o contador. Para um post existente, a categoria atual vem selecionada e só muda ao confirmar.
+- No app oficial do X, ligue **Abrir categoria ao salvar no app do X**, toque em **Abrir acessibilidade** e ative **Acervo · Salvos do X** nos serviços instalados. O serviço opcional verifica rótulos em português e inglês no pacote do X. O aviso não inclui o endereço do post. Por isso, o painel consulta o último salvo da sessão conectada e exige confirmação. Confira a prévia, abra o seletor de categoria e toque em **Salvar**. Toque na prévia para ler o texto completo. Se aparecer o post anterior, toque na seta circular **Atualizar post**. Se o X mudar os rótulos ou não emitir o evento, use **Compartilhar → Acervo**.
+- Para interromper a detecção, desligue a opção. Para revogar a permissão, desative o serviço nas configurações de acessibilidade do Android. A importação automática é independente e pode trazer o post depois mesmo que você cancele a modal.
+
 Para rodar testes unitários e gerar o APK de depuração:
 
 ```sh

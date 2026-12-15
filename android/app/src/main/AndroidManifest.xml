@@ -40,5 +40,16 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".x.PainelXActivity" android:exported="false"
+            android:excludeFromRecents="true" android:taskAffinity=""
+            android:theme="@style/Theme.Acervo.Share" />
+        <service android:name=".x.CapturaXService" android:exported="true"
+            android:label="Acervo · Salvos do X"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/captura_x" />
+        </service>
     </application>
 </manifest>

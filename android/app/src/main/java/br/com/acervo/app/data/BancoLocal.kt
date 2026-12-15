@@ -456,6 +456,14 @@ class BancoLocal(context: Context) : SQLiteOpenHelper(context, "acervo.db", null
         writableDatabase.update("links", cv, "id = ? AND conta_id = ?", arrayOf(linkId.toString(), contaId))
     }
 
+    fun buscarLinkPorUrl(contaId: String, url: String): LinkItem? {
+        val normalizada = Seguranca.normalizarUrl(url) ?: return null
+        val id = readableDatabase.rawQuery(
+            "SELECT id FROM links WHERE conta_id = ? AND url = ?", arrayOf(contaId, normalizada)
+        ).use { if (it.moveToFirst()) it.getLong(0) else return null }
+        return buscarLinkPorId(contaId, id)
+    }
+
     fun buscarLinkPorId(contaId: String, linkId: Long): LinkItem? {
         val sql = """
             SELECT l.*, c.nome AS categoria_nome

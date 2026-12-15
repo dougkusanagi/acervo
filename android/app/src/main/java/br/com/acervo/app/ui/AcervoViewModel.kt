@@ -348,35 +348,6 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun salvarPostDaWebView(url: String, autor: String, texto: String, imagem: String) {
-        val cid = _estado.value.conta?.id ?: return
-        viewModelScope.launch {
-            val (_, resultado) = withContext(Dispatchers.IO) {
-                banco.salvarLink(
-                    contaId = cid,
-                    urlBruta = url,
-                    origem = "x_salvos",
-                    restaurar = true,
-                    titulo = autor,
-                    texto = texto,
-                    autor = autor,
-                    imagem = imagem,
-                ).also { recarregarDados(cid) }
-            }
-            val msg = when (resultado) {
-                "criado", "restaurado" -> "Post salvo no Acervo."
-                "existente" -> "Este post já está no Acervo."
-                else -> null
-            }
-            if (msg != null) {
-                _estado.update { it.copy(mensagem = msg) }
-            }
-            if (resultado == "criado" || resultado == "restaurado") {
-                sincronizarSilencioso()
-            }
-        }
-    }
-
     fun mudarCategoriaLink(linkId: Long, categoriaId: Long?) {
         val cid = _estado.value.conta?.id ?: return
         viewModelScope.launch {

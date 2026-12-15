@@ -14,6 +14,10 @@ class Preferencias(context: Context) {
         get() = TemaApp.deChave(prefs.getString("tema", TemaApp.SISTEMA.chave))
         set(value) = prefs.edit().putString("tema", value.chave).apply()
 
+    var capturaXAtiva: Boolean
+        get() = prefs.getBoolean("captura_x_ativa", false)
+        set(value) = prefs.edit().putBoolean("captura_x_ativa", value).apply()
+
     var syncAutomaticaX: Boolean
         get() = prefs.getBoolean("sync_auto_x", true)
         set(value) = prefs.edit().putBoolean("sync_auto_x", value).apply()

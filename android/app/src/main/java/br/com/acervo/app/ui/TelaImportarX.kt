@@ -1,6 +1,10 @@
 package br.com.acervo.app.ui
 
 import android.annotation.SuppressLint
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.ui.platform.LocalContext
+import br.com.acervo.app.data.Preferencias
 import android.graphics.Bitmap
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -187,21 +191,37 @@ fun TelaImportarX(
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
 
-        // Dica clara do fluxo mais rápido pelo app nativo do X
+        val contexto = LocalContext.current
+        val prefs = remember { Preferencias(contexto) }
+        var captura by remember { mutableStateOf(prefs.capturaXAtiva) }
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Mais rápido: use o app oficial do X", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    text = "1. Em qualquer post no app do X, toque em Compartilhar → Salvar no Acervo: ele salva na hora num painel rápido e devolve você ao X.\n" +
-                        "2. Ou conecte sua sessão abaixo uma única vez: tudo o que você salvar nos favoritos do app do X entra sozinho no Acervo.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Abrir categoria ao salvar no app do X", Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium)
+                    Switch(checked = captura, enabled = estado.sessaoXConectada || captura,
+                        onCheckedChange = {
+                            captura = it
+                            prefs.capturaXAtiva = it
+                        })
+                }
+                Text("Conecte a mesma conta do X abaixo. Com sua autorização, o serviço de acessibilidade " +
+                    "verifica localmente os rótulos dos botões e avisos do X. Ao detectar um salvamento, " +
+                    "o Acervo consulta os itens salvos e mostra o último post para você confirmar.",
+                    style = MaterialTheme.typography.bodySmall)
+                if (captura) {
+                    Text("Em Serviços instalados, ative Acervo · Salvos do X. Você pode revogar o acesso no mesmo lugar.",
+                        style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = { contexto.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) {
+                        Text("Abrir acessibilidade")
+                    }
+                }
+                Text("No feed integrado, toque em Salvar no X ou em + Acervo. Também dá para usar Compartilhar → Acervo.",
+                    style = MaterialTheme.typography.bodySmall)
             }
         }
 
@@ -333,6 +353,7 @@ private fun WebViewX(
     onWebViewPronta: (WebView) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val oferecerPost = onSalvarPostFeed
     AndroidView(
         modifier = modifier,
         factory = { context ->
@@ -375,7 +396,12 @@ private fun WebViewX(
 
                         @JavascriptInterface
                         fun onSalvarPostFeed(url: String, autor: String, texto: String, imagem: String) {
-                            post { onSalvarPostFeed(url, autor, texto, imagem) }
+                            post {
+                                if (android.net.Uri.parse(this@apply.url.orEmpty()).host == "x.com" &&
+                                    url.matches(Regex("https://x[.]com/[A-Za-z0-9_]+/status/[0-9]+"))) {
+                                    oferecerPost(url, autor, texto, imagem)
+                                }
+                            }
                         }
                     },
                     "AcervoXBridge",
@@ -398,14 +424,14 @@ private fun WebViewX(
                     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                         super.onPageStarted(view, url, favicon)
                         onErro(null)
-                        if (url != null && url.contains("x.com")) {
+                        if (url != null && android.net.Uri.parse(url).host == "x.com") {
                             view?.evaluateJavascript(ImportadorX.SCRIPT_CAPTURA_JS, null)
                         }
                     }
 
                     override fun onPageFinished(view: WebView?, url: String?) {
                         super.onPageFinished(view, url)
-                        if (url != null && url.contains("x.com")) {
+                        if (url != null && android.net.Uri.parse(url).host == "x.com") {
                             view?.evaluateJavascript(ImportadorX.SCRIPT_CAPTURA_JS, null)
                             view?.evaluateJavascript(ImportadorX.SCRIPT_BOTAO_FEED_JS, null)
                             // Se acabou de fazer login e caiu na home, vai automaticamente para /i/bookmarks

@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Acervo</string>
+    <string name="captura_x_descricao">Reconhece o botão e o aviso de post salvo no X para abrir a escolha de categoria. O Acervo verifica os rótulos na tela do X localmente e consulta os itens salvos da conta conectada.</string>
 </resources>

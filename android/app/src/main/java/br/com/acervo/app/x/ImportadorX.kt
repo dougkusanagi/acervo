@@ -39,7 +39,12 @@ object ImportadorX {
           window.__acervoXHooked = true;
           function enviar(url, headersObj) {
             try {
-              if (!url || !url.includes('/Bookmarks')) return;
+              var consulta = new URL(url, location.origin);
+              if (consulta.origin !== 'https://x.com' ||
+                  !['Bookmarks', 'BookmarksTimeline', 'BookmarkSearchTimeline'].includes(consulta.pathname.split('/').pop())) return;
+              var vars = JSON.parse(consulta.searchParams.get('variables'));
+              if (!vars || vars.query || vars.folderId || vars.folder_id) return;
+              url = consulta.href;
               var limpos = {};
               for (var k in headersObj) {
                 var lk = k.toLowerCase();
@@ -98,9 +103,11 @@ object ImportadorX {
           window.__acervoFeedBtnInstalled = true;
 
           function extrairPostDoArtigo(art) {
-            var linkStatus = art.querySelector('a[href*="/status/"]');
+            var linkStatus = art.querySelector('[data-testid="User-Name"] a[href*="/status/"]') ||
+              art.closest('[data-href*="/status/"]') ||
+              art.querySelector('a[aria-current="page"][href*="/status/"], a[href*="/status/"]');
             if (!linkStatus) return null;
-            var href = linkStatus.getAttribute('href') || '';
+            var href = linkStatus.getAttribute('href') || linkStatus.getAttribute('data-href') || '';
             var m = href.match(/\/([^\/]+)\/status\/(\d+)/);
             if (!m) return null;
             var handle = m[1];
@@ -115,6 +122,15 @@ object ImportadorX {
             var imagem = imgEl ? (imgEl.getAttribute('src') || imgEl.getAttribute('poster') || '') : '';
             return { url: url, autor: autor, texto: texto, imagem: imagem };
           }
+
+          document.addEventListener('click', function(e) {
+            var alvo = e.target.closest('[data-testid="bookmark"], [data-engagement-action="bookmark"]');
+            var art = alvo && alvo.closest('article');
+            var dados = art && extrairPostDoArtigo(art);
+            if (dados && window.AcervoXBridge) {
+              window.AcervoXBridge.onSalvarPostFeed(dados.url, dados.autor, dados.texto, dados.imagem);
+            }
+          }, true);
 
           function adicionarBotoes() {
             var artigos = document.querySelectorAll('article[data-testid="tweet"]');
@@ -136,10 +152,6 @@ object ImportadorX {
                 var dados = extrairPostDoArtigo(art);
                 if (!dados || !window.AcervoXBridge || !window.AcervoXBridge.onSalvarPostFeed) return;
                 window.AcervoXBridge.onSalvarPostFeed(dados.url, dados.autor, dados.texto, dados.imagem);
-                btn.textContent = 'Salvo';
-                btn.style.background = '#a83c18';
-                btn.style.color = '#fffdf8';
-                btn.style.borderColor = '#a83c18';
               }, true);
 
               barra.appendChild(btn);
@@ -201,6 +213,27 @@ object ImportadorX {
         }
     }
 
+    private fun consultarPagina(url: String, cookies: String, sessao: SessaoXCapturada): okhttp3.Response {
+        val uri = java.net.URI(url)
+        require(uri.scheme == "https" && uri.host == "x.com" && uri.path.contains("/graphql/"))
+        val req = Request.Builder().url(url)
+            .header("Cookie", cookies)
+            .header("Accept", "*/*")
+            .header("Referer", "https://x.com/i/bookmarks")
+        sessao.headers.forEach { (k, v) -> if (v.isNotBlank()) req.header(k, v) }
+        return http.newCall(req.build()).execute()
+    }
+
+    fun ultimoSalvo(prefs: Preferencias): PostX? {
+        val sessao = prefs.lerSessaoX() ?: return null
+        val cookies = CookieManager.getInstance().getCookie("https://x.com").orEmpty()
+        if (cookies.isBlank()) return null
+        return consultarPagina(montarUrlPagina(sessao.urlTemplate, ""), cookies, sessao).use {
+            if (!it.isSuccessful) return null
+            parsearRespostaBookmarks(it.body?.string().orEmpty()).first.firstOrNull()
+        }
+    }
+
     fun importar(
         contaId: String,
         banco: BancoLocal,
@@ -228,17 +261,8 @@ object ImportadorX {
 
         while (paginas < maxPaginas) {
             val url = montarUrlPagina(sessao.urlTemplate, cursor)
-            val reqBuilder = Request.Builder()
-                .url(url)
-                .header("Cookie", cookies)
-                .header("Accept", "*/*")
-                .header("Referer", "https://x.com/i/bookmarks")
-            sessao.headers.forEach { (k, v) ->
-                if (v.isNotBlank()) reqBuilder.header(k, v)
-            }
-
             val corpo = try {
-                http.newCall(reqBuilder.build()).execute().use { resp ->
+                consultarPagina(url, cookies, sessao).use { resp ->
                     if (resp.code == 401 || resp.code == 403) {
                         return ResultadoImportacaoX(
                             criados, existentes, ignorados, paginas,
@@ -304,7 +328,7 @@ object ImportadorX {
     }
 
     internal fun montarUrlPagina(template: String, cursor: String?): String {
-        if (cursor.isNullOrBlank()) return template
+        if (cursor == null) return template
         val idxQ = template.indexOf('?')
         if (idxQ < 0) return template
         val base = template.substring(0, idxQ)
@@ -316,7 +340,7 @@ object ImportadorX {
             val v = par.substring(idxEq + 1)
             if (k == "variables") {
                 val json = JSONObject(URLDecoder.decode(v, "UTF-8"))
-                json.put("cursor", cursor)
+                if (cursor.isEmpty()) json.remove("cursor") else json.put("cursor", cursor)
                 "variables=${URLEncoder.encode(json.toString(), "UTF-8")}"
             } else {
                 par
@@ -334,28 +358,35 @@ object ImportadorX {
             return posts to null
         }
 
-        val instructions = root.optJSONObject("data")
-            ?.optJSONObject("bookmark_timeline_v2")
-            ?.optJSONObject("timeline")
-            ?.optJSONArray("instructions")
+        val data = root.optJSONObject("data") ?: return posts to null
+        val chave = data.keys().asSequence().firstOrNull { it.contains("bookmark", ignoreCase = true) }
+            ?: return posts to null
+        val lista = data.optJSONObject(chave) ?: return posts to null
+        val instructions = (lista.optJSONObject("timeline") ?: lista).optJSONArray("instructions")
             ?: return posts to null
 
+        fun visitar(content: JSONObject) {
+            if (content.optString("cursorType") == "Bottom") {
+                proximoCursor = content.optString("value", "").takeIf { it.isNotBlank() }
+                return
+            }
+            val item = content.optJSONObject("itemContent") ?: content
+            item.optJSONObject("tweet_results")?.optJSONObject("result")?.let { resultado ->
+                extrairPost(resultado)?.let { posts.add(it) }
+            }
+            val filhos = content.optJSONArray("items") ?: content.optJSONArray("moduleItems") ?: return
+            for (i in 0 until filhos.length()) {
+                val filho = filhos.optJSONObject(i) ?: continue
+                visitar(filho.optJSONObject("item") ?: filho)
+            }
+        }
         for (i in 0 until instructions.length()) {
             val inst = instructions.optJSONObject(i) ?: continue
+            inst.optJSONObject("entry")?.optJSONObject("content")?.let(::visitar)
+            if (inst.has("moduleItems")) visitar(inst)
             val entries = inst.optJSONArray("entries") ?: continue
             for (j in 0 until entries.length()) {
-                val entry = entries.optJSONObject(j) ?: continue
-                val content = entry.optJSONObject("content") ?: continue
-                val cursorType = content.optString("cursorType", "")
-                if (cursorType == "Bottom") {
-                    proximoCursor = content.optString("value", "").takeIf { it.isNotBlank() }
-                    continue
-                }
-                val tweetResult = content.optJSONObject("itemContent")
-                    ?.optJSONObject("tweet_results")
-                    ?.optJSONObject("result")
-                    ?: continue
-                extrairPost(tweetResult)?.let { posts.add(it) }
+                entries.optJSONObject(j)?.optJSONObject("content")?.let(::visitar)
             }
         }
         return posts to proximoCursor
