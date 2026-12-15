@@ -454,3 +454,27 @@ def test_consulta_posts_conhecidos_exige_token_e_inclui_removidos(anonimo, api):
 def test_css_e_js_levam_a_versao_no_endereco(cliente):
     pagina = cliente.get("/categorias").text
     assert "/static/app.css?v=" in pagina and "/static/app.js?v=" in pagina
+
+
+def test_salvar_de_novo_na_extensao(anonimo, api):
+    post = {"url": "https://x.com/a/status/123", "texto": "Original"}
+
+    def enviar(item, origem="extensao"):
+        return anonimo.post("/api/links", json={"itens": [item], "origem": origem}, headers=api).json()
+
+    def previa():
+        return anonimo.post("/api/previa", json=post, headers=api).json()
+
+    cat = previa()["categorias"][0]["id"]
+    assert enviar(post)["criado"] == 1
+    alterar = dict(post, categoria_id=str(cat), confirmado=True, texto="Outro")
+    assert enviar(alterar, "x_salvos")["existente"] == 1
+    assert enviar(dict(alterar, confirmado=False))["existente"] == 1
+    assert previa()["categoria_id"] is None
+    assert enviar(alterar)["atualizado"] == 1
+    assert enviar(dict(alterar, categoria_id="999999"))["invalido"] == 1
+    assert previa()["categoria_id"] == cat
+    assert enviar(dict(alterar, categoria_id=""))["atualizado"] == 1
+    assert previa()["categoria_id"] is None
+    (link,) = links()
+    assert link["texto"] == "Original" and link["categoria_manual"] == 1

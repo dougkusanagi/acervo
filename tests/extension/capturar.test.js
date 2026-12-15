@@ -85,3 +85,22 @@ test('com o contexto da extensão morto, avisa a recarregar a página em vez de 
   // O painel abre e mostra o aviso de recarregar, em vez de morrer sem resposta.
   expect(nodes.some(n => (n.textContent || '').includes('Recarregue'))).toBe(true);
 });
+test('ao salvar de novo permite trocar ou limpar a categoria sem envio automático', async () => {
+  const { context, nodes, clique } = simular({ capturar: true });
+  const mensagens = [];
+  context.setInterval = () => { throw new Error('Post existente não deve iniciar contagem'); };
+  context.chrome.runtime.sendMessage = async msg => {
+    mensagens.push(msg);
+    return msg.tipo === 'previa'
+      ? { existente: true, categoria_id: 7, categorias: [{ id: 7, nome: 'Design' }] }
+      : { atualizado: 1 };
+  };
+  await clique();
+  await new Promise(r => setTimeout(r, 0));
+  const seletor = nodes.find(n => n.tag === 'select');
+  expect(seletor.value).toBe(7);
+  expect(mensagens.length).toBe(1);
+  seletor.value = '';
+  nodes.find(n => n.textContent === 'Atualizar categoria').oids.click();
+  expect(mensagens[1].itens[0]).toMatchObject({ categoria_id: '', confirmado: true });
+});

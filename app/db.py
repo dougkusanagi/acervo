@@ -329,7 +329,7 @@ def dominio(url: str) -> str:
 def salvar_link(
     con: sqlite3.Connection, dados: dict, origem: str, restaurar: bool, conta_id: str
 ) -> tuple[int | None, str]:
-    """Insere um link para `conta_id`. Devolve (id, resultado): criado, existente, restaurado, ignorado ou invalido.
+    """Insere um link para `conta_id`. Devolve (id, resultado): criado, existente, atualizado, restaurado, ignorado ou invalido.
 
     `restaurar` traz de volta um link excluído (pedido direto do usuário). A importação
     em lote não restaura: quem excluiu um item salvo não quer vê-lo de novo.
@@ -339,6 +339,29 @@ def salvar_link(
         return None, "invalido"
     atual = con.execute("SELECT id, excluido_em FROM links WHERE conta_id = ? AND url = ?", (conta_id, url)).fetchone()
     if atual:
+        if origem == "extensao" and restaurar and dados.get("confirmado") is True and "categoria_id" in dados:
+            valor = dados["categoria_id"]
+            nova = None
+            if valor not in ("", None):
+                escolha = str(valor)
+                if (
+                    not escolha.isascii()
+                    or not escolha.isdigit()
+                    or len(escolha) > 18
+                    or not con.execute(
+                        "SELECT 1 FROM categorias WHERE id = ? AND conta_id = ? AND excluido_em IS NULL",
+                        (int(escolha), conta_id),
+                    ).fetchone()
+                ):
+                    return atual["id"], "invalido"
+                nova = int(escolha)
+            con.execute(
+                "UPDATE links SET categoria_id = ?, categoria_manual = 1, confianca = NULL, estado = 'pronto',"
+                " atualizado_em = ? WHERE id = ? AND conta_id = ?",
+                (nova, agora(), atual["id"], conta_id),
+            )
+            if not atual["excluido_em"]:
+                return atual["id"], "atualizado"
         if not atual["excluido_em"]:
             return atual["id"], "existente"
         if not restaurar:

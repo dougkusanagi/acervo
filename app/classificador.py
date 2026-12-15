@@ -71,13 +71,14 @@ def previa(
             primeira = con.execute("SELECT id FROM contas ORDER BY criado_em LIMIT 1").fetchone()
             cid = primeira["id"] if primeira else ""
         existente = con.execute(
-            "SELECT 1 FROM links WHERE conta_id = ? AND url = ? AND excluido_em IS NULL", (cid, url)
+            "SELECT categoria_id FROM links WHERE conta_id = ? AND url = ? AND excluido_em IS NULL", (cid, url)
         ).fetchone()
         categorias = con.execute(
             "SELECT id, nome, descricao FROM categorias WHERE conta_id = ? AND excluido_em IS NULL ORDER BY nome",
             (cid,),
         ).fetchall()
-    categoria_id, confianca = None, None
+    categoria_id = existente["categoria_id"] if existente else None
+    confianca = None
     texto_ocr = ""
     if not existente and len(categorias) >= 2 and ocr.precisa_ocr(dados["titulo"], dados["texto"], dados["imagem"]):
         texto_ocr = ler_ocr(dados["imagem"])

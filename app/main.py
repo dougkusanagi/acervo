@@ -737,7 +737,7 @@ async def api_links(request: Request):
         for item in itens:
             # Salvar uma página pela extensão é um pedido direto; a importação em lote não restaura excluídos.
             _, resultado = db.salvar_link(con, item, origem, restaurar=origem == "extensao", conta_id=conta_id)
-            contagem[resultado] += 1
+            contagem[resultado] = contagem.get(resultado, 0) + 1
     fundo.acordar()
     return JSONResponse(contagem, headers=CORS)
 

@@ -46,26 +46,25 @@
 
     const p = await pedir({ tipo: 'previa', item: post });
     if (p.erro) return fechar(p.erro, 8000);
-    if (p.existente) return fechar('Este post já está na galeria.');
 
     const sel = document.createElement('select');
     sel.setAttribute('aria-label', 'Categoria');
     sel.style.cssText = 'width:100%;min-height:36px;margin:8px 0;border-radius:8px;font:inherit;padding:0 8px;background:#fffdf8;color:#1d1b16';
     sel.append(new Option('Sem categoria', ''), ...p.categorias.map((c) => new Option(c.nome, c.id)));
     sel.value = p.categoria_id ?? '';
-    const salvarAgora = botao('Salvar', true);
-    const desistir = botao('Não salvar');
+    const salvarAgora = botao(p.existente ? 'Atualizar categoria' : 'Salvar', true);
+    const desistir = botao(p.existente ? 'Cancelar' : 'Não salvar');
     const linha = document.createElement('div');
     linha.style.cssText = 'display:flex;gap:8px';
     linha.append(salvarAgora, desistir);
     painel.append(sel, linha);
 
-    let confirmado = false;
+    let confirmado = !!p.existente;
     let resta = ESPERA;
     const sugestao = p.categoria_id ? `Sugestão do modelo (${Math.round(p.confianca * 100)}% de certeza).` : (p.aviso || 'O modelo não sugeriu categoria.');
-    const mostrar = () => { texto.textContent = confirmado ? 'Escolha a categoria e salve.' : `${sugestao} Salva sozinho em ${resta} s.`; };
+    const mostrar = () => { texto.textContent = p.existente ? 'Já está no Acervo. Você pode trocar a categoria.' : confirmado ? 'Escolha a categoria e salve.' : `${sugestao} Salva sozinho em ${resta} s.`; };
     mostrar();
-    const relogio = setInterval(() => { resta -= 1; if (resta <= 0) salvar(); else mostrar(); }, 1000);
+    const relogio = p.existente ? null : setInterval(() => { resta -= 1; if (resta <= 0) salvar(); else mostrar(); }, 1000);
     const assumir = () => { confirmado = true; clearInterval(relogio); mostrar(); };
     sel.addEventListener('pointerdown', assumir);
     sel.addEventListener('focus', assumir);
@@ -79,6 +78,8 @@
       painel.replaceChildren(titulo, texto);
       texto.textContent = 'Salvando…';
       const r = await pedir({ tipo: 'enviar', itens: [item], origem: 'extensao' });
+      if (r.atualizado) return fechar('Categoria atualizada.');
+      if (r.invalido) return fechar('Não foi possível salvar. Confira se a categoria ainda existe.', 8000);
       fechar(r.erro || (r.criado || r.restaurado ? `Salvo no Acervo${sel.value ? ` em “${sel.selectedOptions[0].text}”` : ''}.` : 'Este post já está na galeria.'), r.erro ? 8000 : 3500);
     }
     salvarAgora.addEventListener('click', () => { confirmado = true; salvar(); });
