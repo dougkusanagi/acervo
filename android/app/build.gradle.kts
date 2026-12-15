@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -19,9 +21,29 @@ android {
         versionName = "0.1.1"
     }
 
+    // Assinatura de produção: android/keystore.properties (fora do git) com storeFile,
+    // storePassword, keyAlias e keyPassword. Sem ele, usa a chave de depuração local,
+    // que mantém compatível o app já instalado por adb.
+    val chaves = rootProject.file("keystore.properties")
+    signingConfigs {
+        if (chaves.exists()) {
+            val p = Properties().apply { chaves.inputStream().use { load(it) } }
+            create("producao") {
+                storeFile = rootProject.file(p.getProperty("storeFile"))
+                storePassword = p.getProperty("storePassword")
+                keyAlias = p.getProperty("keyAlias")
+                keyPassword = p.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("producao") ?: signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            // Celulares usam ARM; x86 só serve ao emulador (use o build de depuração nele).
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
