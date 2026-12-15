@@ -1,1 +1,0 @@
-- Alterado: ao salvar no X, o Android abre um painel compacto com seletor de categoria. No Android e na extensão, salvar de novo permite trocar ou remover a categoria.
