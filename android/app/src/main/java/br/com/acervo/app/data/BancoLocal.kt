@@ -409,6 +409,20 @@ class BancoLocal(context: Context) : SQLiteOpenHelper(context, "acervo.db", null
         return lista
     }
 
+    /** Links com categoria escolhida pela pessoa: base da sugestão por exemplos parecidos. */
+    fun listarLinksCategorizadosManual(contaId: String, limite: Int): List<LinkItem> {
+        val lista = mutableListOf<LinkItem>()
+        readableDatabase.rawQuery(
+            """SELECT l.*, NULL AS categoria_nome FROM links l
+               WHERE l.conta_id = ? AND l.excluido_em IS NULL AND l.categoria_manual = 1 AND l.categoria_id IS NOT NULL
+               ORDER BY l.atualizado_em DESC LIMIT ?""",
+            arrayOf(contaId, limite.toString())
+        ).use { c ->
+            while (c.moveToNext()) lista.add(c.toLinkItem())
+        }
+        return lista
+    }
+
     fun listarTodosLinksParaSync(contaId: String): List<LinkItem> {
         val lista = mutableListOf<LinkItem>()
         readableDatabase.rawQuery(

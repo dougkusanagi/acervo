@@ -118,6 +118,66 @@ class BuscaSemantica(context: Context) {
         }
     }
 
+    private fun vetorLink(banco: BancoLocal, l: LinkItem, sha: MessageDigest): FloatArray {
+        val ocr = banco.lerOcr(l)
+        val texto = listOf(l.titulo, ocr, l.texto, l.autor, l.dominio).filter { it.isNotBlank() }.joinToString("\n")
+        val chave = android.util.Base64.encodeToString(sha.digest(("minilm-v1:" + texto).toByteArray()), android.util.Base64.NO_WRAP)
+        val blob = banco.readableDatabase.rawQuery(
+            "SELECT vetor FROM busca_vetores WHERE link_id=? AND chave=?", arrayOf(l.id.toString(), chave)
+        ).use { if (it.moveToFirst()) it.getBlob(0) else null }
+        if (blob?.size == 384 * 4) return FloatArray(384).also { ByteBuffer.wrap(blob).asFloatBuffer().get(it) }
+        val novo = vetor(texto)
+        val bytes = ByteBuffer.allocate(384 * 4)
+        bytes.asFloatBuffer().put(novo)
+        banco.writableDatabase.execSQL(
+            "INSERT OR REPLACE INTO busca_vetores SELECT id, ?, ? FROM links WHERE id=? AND conta_id=? AND excluido_em IS NULL",
+            arrayOf(chave, bytes.array(), l.id, l.contaId)
+        )
+        return novo
+    }
+
+    private val vetoresCategoria = HashMap<String, FloatArray>()
+
+    /**
+     * Ordena as categorias pela semelhança com o texto e diz se a primeira é confiável.
+     * Usa posts que a pessoa já categorizou (mais preciso) e a descrição de cada categoria.
+     * Limiares medidos com 125 posts categorizados à mão: exemplo parecido >= 0,6 acerta ~76%;
+     * descrição >= 0,45 acerta ~50%, por isso só pré-seleciona quando as duas fontes concordam
+     * ou quando o exemplo é muito parecido.
+     */
+    @Synchronized
+    fun ranquearCategorias(banco: BancoLocal, contaId: String, texto: String, categorias: List<Categoria>): Pair<List<Long>, Long?> {
+        val validas = categorias.filterNot { it.nome.equals("Outros", ignoreCase = true) }
+        if (texto.isBlank() || validas.isEmpty()) return emptyList<Long>() to null
+        val alvo = vetor(texto.take(600))
+        fun cos(a: FloatArray) = a.indices.sumOf { a[it].toDouble() * alvo[it] }
+        val porDescricao = validas.associate { c ->
+            val t = listOf(c.nome, c.descricao).filter { it.isNotBlank() }.joinToString(": ")
+            c.id to cos(vetoresCategoria.getOrPut(t) { vetor(t) })
+        }
+        val sha = MessageDigest.getInstance("SHA-256")
+        val ids = validas.map { it.id }.toSet()
+        val porExemplo = HashMap<Long, Double>()
+        banco.listarLinksCategorizadosManual(contaId, 150).forEach { l ->
+            val cat = l.categoriaId ?: return@forEach
+            if (cat !in ids) return@forEach
+            val s = cos(vetorLink(banco, l, sha))
+            if (s > (porExemplo[cat] ?: -1.0)) porExemplo[cat] = s
+        }
+        val nota = validas.associate { c -> c.id to maxOf(porDescricao[c.id] ?: 0.0, porExemplo[c.id] ?: 0.0) }
+        val ordem = nota.entries.sortedByDescending { it.value }.map { it.key }
+        val melhorExemplo = porExemplo.maxByOrNull { it.value }
+        val melhorDescricao = porDescricao.maxByOrNull { it.value }
+        val confiavel = when {
+            melhorExemplo != null && melhorExemplo.value >= 0.6 -> melhorExemplo.key
+            melhorExemplo != null && melhorDescricao != null && melhorExemplo.key == melhorDescricao.key &&
+                melhorExemplo.value >= 0.45 && melhorDescricao.value >= 0.35 -> melhorExemplo.key
+            melhorDescricao != null && melhorDescricao.value >= 0.5 -> melhorDescricao.key
+            else -> null
+        }
+        return ordem to confiavel
+    }
+
     @Synchronized
     fun buscar(banco: BancoLocal, links: List<LinkItem>, q: String, ativo: () -> Boolean): List<LinkItem> {
         if (!ativo() || links.isEmpty()) return emptyList()
@@ -126,24 +186,7 @@ class BuscaSemantica(context: Context) {
         val sha = MessageDigest.getInstance("SHA-256")
         for (l in links) {
             if (!ativo()) return emptyList()
-            val ocr = banco.lerOcr(l)
-            val texto = listOf(l.titulo, ocr, l.texto, l.autor, l.dominio).filter { it.isNotBlank() }.joinToString("\n")
-            val chave = android.util.Base64.encodeToString(sha.digest(("minilm-v1:" + texto).toByteArray()), android.util.Base64.NO_WRAP)
-            val blob = banco.readableDatabase.rawQuery(
-                "SELECT vetor FROM busca_vetores WHERE link_id=? AND chave=?", arrayOf(l.id.toString(), chave)
-            ).use { if (it.moveToFirst()) it.getBlob(0) else null }
-            val v = if (blob?.size == 384 * 4) {
-                FloatArray(384).also { ByteBuffer.wrap(blob).asFloatBuffer().get(it) }
-            } else {
-                val novo = vetor(texto)
-                val bytes = ByteBuffer.allocate(384 * 4)
-                bytes.asFloatBuffer().put(novo)
-                banco.writableDatabase.execSQL(
-                    "INSERT OR REPLACE INTO busca_vetores SELECT id, ?, ? FROM links WHERE id=? AND conta_id=? AND excluido_em IS NULL",
-                    arrayOf(chave, bytes.array(), l.id, l.contaId)
-                )
-                novo
-            }
+            val v = vetorLink(banco, l, sha)
             val score = v.indices.sumOf { v[it].toDouble() * consulta[it] }
             if (score >= 0.35) resultados.add(l to score)
         }

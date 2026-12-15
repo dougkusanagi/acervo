@@ -1,0 +1,1 @@
+- Alterado: no Android, o painel do X usa o modelo de IA local para sugerir a categoria comparando o post com posts que você já categorizou e com a descrição das categorias; as três categorias mais prováveis aparecem no topo da lista.

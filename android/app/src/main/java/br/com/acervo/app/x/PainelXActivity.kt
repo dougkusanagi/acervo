@@ -54,6 +54,7 @@ class PainelXActivity : ComponentActivity() {
         var categorias by remember { mutableStateOf<List<Categoria>>(emptyList()) }
         var existente by remember { mutableStateOf(false) }
         var categoria by remember { mutableStateOf<Long?>(null) }
+        var ordem by remember { mutableStateOf<List<Long>>(emptyList()) }
         var erro by remember { mutableStateOf<String?>(null) }
         var gravando by remember { mutableStateOf(false) }
         var pausado by remember { mutableStateOf(false) }
@@ -78,6 +79,17 @@ class PainelXActivity : ComponentActivity() {
                     categoria = dados.first?.categoriaId ?: dados.second
                     post = item
                     diagnosticoX("Post carregado")
+                    if (dados.first?.categoriaId == null) {
+                        val (rank, confiavel) = withContext(Dispatchers.IO) {
+                            runCatching {
+                                (application as br.com.acervo.app.AcervoApp).buscaSemantica.ranquearCategorias(
+                                    banco, conta, listOf(item.autor, item.texto).joinToString("\n"), cats
+                                )
+                            }.getOrDefault(emptyList<Long>() to null)
+                        }
+                        ordem = rank
+                        if (categoria == null && !pausado && confiavel != null) categoria = confiavel
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -172,7 +184,8 @@ class PainelXActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = !gravando)
                             )
                             ExposedDropdownMenu(modifier = Modifier.heightIn(max = 280.dp), expanded = aberto, onDismissRequest = { aberto = false }) {
-                                (listOf(null) + categorias).forEach { cat ->
+                                val provaveis = ordem.take(3).mapNotNull { id -> categorias.find { it.id == id } }
+                                (provaveis + listOf(null) + (categorias - provaveis.toSet())).forEach { cat ->
                                     DropdownMenuItem(text = { Text(cat?.nome ?: "Sem categoria") },
                                         onClick = { categoria = cat?.id; aberto = false })
                                 }
