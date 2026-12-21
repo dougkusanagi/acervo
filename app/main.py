@@ -3,6 +3,7 @@
 import hmac
 import logging
 import re
+import threading
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -59,13 +60,46 @@ def _estatico(nome: str) -> str:
 modelos.env.globals["estatico"] = _estatico
 
 
+def _sincronizacao_automatica(acordar: threading.Event, parar: threading.Event):
+    while not parar.is_set():
+        acordar.clear()
+        try:
+            with db.conectar() as con:
+                contas = con.execute("SELECT id FROM contas").fetchall()
+            for conta in contas:
+                if parar.is_set():
+                    return
+                try:
+                    _sincronizar_se_ativo(conta["id"])
+                except Exception:
+                    log.exception("Erro ao sincronizar conta. Nova tentativa em até cinco minutos.")
+        except Exception:
+            log.exception("Erro ao consultar contas para sincronização.")
+        if acordar.wait(300):
+            # Agrupa salvamentos próximos, inclusive lotes importados do X.
+            parar.wait(3)
+
+
 @asynccontextmanager
 async def ciclo(app: FastAPI):
+    tarefa = None
     if config.fundo_ativo():
         fundo.iniciar()
         fundo.acordar()
-    yield
-    fundo.parar()
+        if config.d1_ativo():
+            acordar = app.state.sincronizar = threading.Event()
+            parar = threading.Event()
+            tarefa = threading.Thread(target=_sincronizacao_automatica, args=(acordar, parar), daemon=True)
+            tarefa.start()
+    try:
+        yield
+    finally:
+        if tarefa:
+            parar.set()
+            acordar.set()
+            del app.state.sincronizar
+            await run_in_threadpool(tarefa.join, 2)
+        fundo.parar()
 
 
 db.iniciar()
@@ -739,6 +773,10 @@ async def api_links(request: Request):
             _, resultado = db.salvar_link(con, item, origem, restaurar=origem == "extensao", conta_id=conta_id)
             contagem[resultado] = contagem.get(resultado, 0) + 1
     fundo.acordar()
+    if hasattr(request.app.state, "sincronizar") and any(
+        contagem.get(k) for k in ("criado", "restaurado", "atualizado")
+    ):
+        request.app.state.sincronizar.set()
     return JSONResponse(contagem, headers=CORS)
 
 

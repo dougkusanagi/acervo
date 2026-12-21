@@ -1,6 +1,7 @@
 """Cliente REST do Cloudflare D1 e sincronização bidirecional de contas."""
 
 import logging
+import threading
 from typing import Any
 
 import httpx
@@ -156,9 +157,21 @@ def cliente_padrao() -> ClienteD1:
     return ClienteD1()
 
 
+_trava = threading.Lock()
+
+
 def sincronizar_conta(conta_id: str, cliente: ClienteD1 | None = None) -> dict[str, Any]:
-    """Sincroniza uma conta (categorias e links) bidirecionalmente entre SQLite local e Cloudflare D1."""
-    cli = cliente or cliente_padrao()
+    """Evita sobrepor a sincronização manual à automática."""
+    with _trava:
+        cli = cliente or cliente_padrao()
+        try:
+            return _sincronizar(conta_id, cli)
+        finally:
+            if cliente is None:
+                cli.fechar()
+
+
+def _sincronizar(conta_id: str, cli: ClienteD1) -> dict[str, Any]:
     if not cli.ativo:
         raise ErroD1("Cloudflare D1 não está configurado.")
 
@@ -204,7 +217,7 @@ def sincronizar_conta(conta_id: str, cliente: ClienteD1 | None = None) -> dict[s
                        nome = excluded.nome,
                        descricao = excluded.descricao,
                        atualizado_em = excluded.atualizado_em,
-                       excluido_em = excluded.excluido_em""",
+                       excluido_em = excluded.excluido_em WHERE excluded.atualizado_em > categorias.atualizado_em""",
                 [cat["uid"], conta_id, cat["nome"], cat["descricao"], cat["atualizado_em"], cat["excluido_em"]],
             )
             enviadas_cat += 1
@@ -317,7 +330,7 @@ def sincronizar_conta(conta_id: str, cliente: ClienteD1 | None = None) -> dict[s
                    aviso = excluded.aviso,
                    categoria_uid = excluded.categoria_uid,
                    confianca = excluded.confianca,
-                   categoria_manual = excluded.categoria_manual""",
+                   categoria_manual = excluded.categoria_manual WHERE excluded.atualizado_em > links.atualizado_em""",
             params_lote,
         )
         enviados_links += len(lote)
@@ -356,7 +369,7 @@ def sincronizar_conta(conta_id: str, cliente: ClienteD1 | None = None) -> dict[s
                 con.execute(
                     "UPDATE links SET dominio = ?, titulo = ?, texto = ?, autor = ?, imagem = ?, origem = ?,"
                     " publicado_em = ?, atualizado_em = ?, excluido_em = ?, estado = ?, aviso = ?, categoria_id = ?,"
-                    " confianca = ?, categoria_manual = ? WHERE id = ?",
+                    " confianca = ?, categoria_manual = ? WHERE id = ? AND atualizado_em = ?",
                     (
                         rem["dominio"],
                         rem.get("titulo") or "",
@@ -373,6 +386,7 @@ def sincronizar_conta(conta_id: str, cliente: ClienteD1 | None = None) -> dict[s
                         rem.get("confianca"),
                         int(rem.get("categoria_manual") or 0),
                         loc["id"],
+                        loc["atualizado_em"],
                     ),
                 )
                 recebidos_links += 1

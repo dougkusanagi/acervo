@@ -81,7 +81,7 @@ O menu Compartilhar e a instalação como app exigem um endereço **https** que 
 
 | Variável | Obrigatória | O que faz |
 |---|---|---|
-| `GALERIA_SENHA` | sim | Senha de entrada. Sem ela ninguém entra. |
+| `GALERIA_SENHA` | não | Cria a conta padrão em banco vazio. Deixe em branco para importar uma conta do D1. |
 | `GALERIA_HOST`, `GALERIA_PORTA` | não | Endereço de escuta. Padrão `127.0.0.1:8420`. |
 | `GALERIA_HTTPS` | não | `1` quando o acesso é por https: o cookie de sessão só trafega em conexão segura. |
 | `GALERIA_BANCO` | não | Caminho do banco SQLite. Padrão `data/galeria.db`. |
@@ -93,6 +93,8 @@ O menu Compartilhar e a instalação como app exigem um endereço **https** que 
 | `CLOUDFLARE_ACCOUNT_ID` | não | ID da conta Cloudflare para sincronização com D1. |
 | `CLOUDFLARE_D1_DATABASE_ID` | não | ID do banco Cloudflare D1 (ex.: `acervo-sync`). |
 | `CLOUDFLARE_API_TOKEN` | não | Token de API da Cloudflare com permissão `D1:Edit`. |
+
+Com o D1 configurado e o processamento em segundo plano ativo, o servidor sincroniza as contas ao iniciar, após salvar ou atualizar links pela extensão (agrupa envios por três segundos) e a cada cinco minutos. Se a conexão falhar, os dados locais ficam disponíveis para a próxima tentativa. Em outro computador com banco vazio, configure as três variáveis `CLOUDFLARE_*`, deixe `GALERIA_SENHA` vazia antes da primeira execução e entre com e-mail e senha da conta existente. Em **Conexões**, copie o token para a extensão local.
 
 Cada conta tem seu próprio e-mail, senha, links, categorias e token de extensão (na página **Conexões**). Quando as três variáveis `CLOUDFLARE_*` estão definidas, o botão **Sincronizar agora** em **Conexões** sincroniza a conta bidirecionalmente com o Cloudflare D1, e o login em um novo dispositivo importa automaticamente a conta e seus dados do D1. Para aplicar o esquema no D1 manualmente: `bunx wrangler d1 execute acervo-sync --remote --file=db/d1_schema.sql`.
 

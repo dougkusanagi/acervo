@@ -170,3 +170,31 @@ def test_rota_sincronizar_em_conexoes(cliente, monkeypatch):
     pagina = cliente.get("/conexoes").text
     assert "Sincronização concluída" in pagina
     assert "Última sincronização" in pagina
+
+
+def test_extensao_acorda_sincronizacao_apos_falha(api, monkeypatch):
+    import threading
+
+    remoto = D1EmMemoria()
+    falhou = threading.Event()
+    concluiu = threading.Event()
+    sincronizar = d1.sincronizar_conta
+
+    def tentar(conta_id):
+        if not falhou.is_set():
+            falhou.set()
+            raise d1.ErroD1("Sem conexão")
+        sincronizar(conta_id, remoto)
+        concluiu.set()
+
+    monkeypatch.setattr(main.config, "fundo_ativo", lambda: True)
+    monkeypatch.setattr(main.config, "d1_ativo", lambda: True)
+    monkeypatch.setattr(main.fundo, "iniciar", lambda: None)
+    monkeypatch.setattr(d1, "sincronizar_conta", tentar)
+    with TestClient(main.app) as cliente:
+        assert falhou.wait(2)
+        url = "https://exemplo.com/salvo"
+        resposta = cliente.post("/api/links", headers=api, json={"itens": [{"url": url}]})
+        assert resposta.json()["criado"] == 1
+        assert concluiu.wait(6)
+        assert remoto.executar("SELECT url FROM links") == [{"url": url}]
