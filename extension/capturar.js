@@ -30,8 +30,17 @@
     catch (e) { return { erro: 'A extensão foi atualizada. Recarregue esta página para voltar a salvar no Acervo.' }; }
   };
 
+  const abertos = new Set();
   async function oferecer(post) {
+    // Reserve o post antes da prévia para evitar também duas contagens de salvamento.
+    const id = post.url.split('/').pop();
+    if (abertos.has(id)) return;
+    abertos.add(id);
     const painel = criarPainel();
+    const remover = () => {
+      abertos.delete(id);
+      painel.remove();
+    };
     const titulo = document.createElement('strong');
     titulo.textContent = 'Acervo';
     const texto = document.createElement('p');
@@ -41,7 +50,7 @@
     const fechar = (mensagem, ms = 3500) => {
       painel.replaceChildren(titulo, texto);
       texto.textContent = mensagem;
-      setTimeout(() => painel.remove(), ms);
+      setTimeout(remover, ms);
     };
 
     const p = await pedir({ tipo: 'previa', item: post });
@@ -96,7 +105,7 @@
       fechar(r.erro || (r.criado || r.restaurado ? `Salvo no Acervo${sel.value ? ` em “${sel.selectedOptions[0].text}”` : ''}.` : 'Este post já está na galeria.'), r.erro ? 8000 : 3500);
     }
     salvarAgora.addEventListener('click', () => { confirmado = true; salvar(); });
-    desistir.addEventListener('click', () => { clearInterval(relogio); painel.remove(); });
+    desistir.addEventListener('click', () => { clearInterval(relogio); remover(); });
   }
 
   document.addEventListener('click', async (e) => {

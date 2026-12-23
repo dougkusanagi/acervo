@@ -1,0 +1,1 @@
+- Corrigido: ao desfavoritar e favoritar o mesmo post no X, a extensão mantém uma única caixa de categoria aberta.

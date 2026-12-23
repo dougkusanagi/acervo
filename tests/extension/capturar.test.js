@@ -121,3 +121,20 @@ test('um clique numa categoria provável salva nela como escolha confirmada', as
   nodes.find(n => n.tag === 'button' && n.textContent === 'IA').oids.click();
   expect(mensagens[1].itens[0]).toMatchObject({ categoria_id: 8, confirmado: true });
 });
+
+test('refavoritar mantém uma única prévia por post até fechar o painel', async () => {
+  const { context, clique, enviados, nodes } = simular({ capturar: true });
+  await Promise.all([clique(), clique()]);
+  await Bun.sleep(0);
+  expect(enviados).toHaveLength(1);
+  expect(nodes.filter(n => n.role === 'status')).toHaveLength(1);
+  await clique();
+  expect(enviados).toHaveLength(1);
+  context.extrairPost = () => ({ url: 'https://x.com/a/status/2' });
+  await clique();
+  expect(enviados).toHaveLength(2);
+  nodes.find(n => n.textContent === 'Não salvar').oids.click();
+  context.extrairPost = () => ({ url: 'https://x.com/a/status/1' });
+  await clique();
+  expect(enviados).toHaveLength(3);
+});
