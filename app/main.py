@@ -16,7 +16,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import classificador, config, d1, db, semantica
+from . import classificador, config, d1, db, processos, semantica
 from .classificador import Fundo
 
 log = logging.getLogger("galeria")
@@ -83,6 +83,7 @@ def _sincronizacao_automatica(acordar: threading.Event, parar: threading.Event):
 @asynccontextmanager
 async def ciclo(app: FastAPI):
     tarefa = None
+    processos.abrir_todos()
     if config.fundo_ativo():
         fundo.iniciar()
         fundo.acordar()
@@ -100,6 +101,7 @@ async def ciclo(app: FastAPI):
             del app.state.sincronizar
             await run_in_threadpool(tarefa.join, 2)
         fundo.parar()
+        await run_in_threadpool(processos.fechar_todos)
 
 
 db.iniciar()
@@ -708,6 +710,7 @@ CORS = {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "Authorization, Content-Type",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Max-Age": "7200",  # evita um OPTIONS antes de cada pedido da extensão
 }
 
 

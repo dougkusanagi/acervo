@@ -1,0 +1,4 @@
+- Alterado: os modelos de categoria, busca por ideias e leitura de imagens saem da memória após cinco minutos sem uso. Em repouso, o servidor passa de cerca de 2 GB para menos de 100 MB de RAM e libera a placa de vídeo. A primeira sugestão depois de uma pausa leva de 3 a 5 segundos. Ajuste o prazo em `GALERIA_DESCARGA_MINUTOS`.
+- Alterado: a sincronização com o Cloudflare D1 baixa só os links que mudaram.
+- Alterado: a extensão faz menos pedidos ao servidor e menos trabalho nas páginas do X.
+- Corrigido: o servidor deixava conexões com o banco abertas.

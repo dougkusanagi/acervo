@@ -1,0 +1,2 @@
+- Alterado: a busca inteligente na web também considera as palavras digitadas e dá prioridade ao texto do post sobre o texto da imagem. A primeira busca depois de atualizar refaz o índice e demora alguns segundos.
+- Adicionado: as três categorias mais prováveis aparecem como botões antes de salvar, na galeria web e na extensão. No painel do X, um clique já salva na categoria.

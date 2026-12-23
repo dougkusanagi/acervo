@@ -127,6 +127,9 @@ main.centro { min-height: 100dvh; display: grid; place-items: center; }
 
 .previa { display: grid; gap: .35rem; padding: .75rem; border: 1px solid var(--linha); border-radius: var(--raio); background: var(--fundo); }
 .previa img { width: 100%; max-height: 11rem; object-fit: cover; border-radius: 8px; }
+.opcoes-categoria { display: flex; flex-wrap: wrap; gap: .5rem; margin: .25rem 0 .75rem; }
+.cartao-form .opcoes-categoria .botao { margin: 0; }
+.opcoes-categoria .botao[aria-pressed="true"] { background: var(--tinta); border-color: var(--tinta); color: var(--fundo); }
 .previa-titulo { margin: 0; font-weight: 600; }
 .previa .texto { -webkit-line-clamp: 4; font-size: .9rem; }
 .cartao-form .apoio { margin: .25rem 0 0; font-size: .88rem; }

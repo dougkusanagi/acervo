@@ -5,10 +5,10 @@ Galeria pessoal para guardar links e posts do X, organizados por assunto por um 
 ## Funcionalidades
 
 - Salvar qualquer link colando o endereço na galeria. A galeria busca título, texto e imagem.
-- Ver a categoria sugerida pelo modelo antes de salvar e trocá-la, na galeria, no celular e na extensão.
+- Ver as três categorias mais prováveis antes de salvar e escolher com um clique ou pela lista, na galeria web e na extensão.
 - Importar os itens salvos do X em `https://x.com/i/history` com a extensão do navegador, usando a sua sessão.
 - Salvar a página aberta pela extensão.
-- Ao salvar um post no X (botão de itens salvos), a extensão oferece guardá-lo também na galeria. Ela mostra a categoria sugerida e salva sozinha em 8 segundos se você não mexer. Dá para desligar nas opções.
+- Ao salvar um post no X (botão de itens salvos), a extensão oferece guardá-lo também na galeria. Ela mostra as três categorias mais prováveis: clique em uma para salvar nela. A primeira é salva sozinha em 8 segundos se você não mexer. Dá para desligar nas opções.
 - Receber links do menu Compartilhar do celular, com a galeria instalada como app (exige https).
 - Categorizar cada link com o modelo aberto [Laya Multilingual](https://huggingface.co/convaiinnovations/laya-multilingual).
 - Criar, editar e remover categorias (até 20) e reclassificar os links.
@@ -19,7 +19,7 @@ Galeria pessoal para guardar links e posts do X, organizados por assunto por um 
 
 ## Busca inteligente local
 
-Na galeria web ou no Android, ative **Busca inteligente** pelo ícone de brilhos no campo de busca e descreva o que procura, por exemplo “como organizar filtros em painéis”. A busca ordena os links por semelhança de significado, inclusive entre idiomas. Desmarque a opção para procurar palavras, autores ou endereços exatos.
+Na galeria web ou no Android, ative **Busca inteligente** pelo ícone de brilhos no campo de busca e descreva o que procura, por exemplo “como organizar filtros em painéis”. A busca ordena os links por semelhança de significado, inclusive entre idiomas. Na web, ela também considera as palavras digitadas, sem diferenciar acentos; no Android, só o significado. Desmarque a opção para procurar palavras, autores ou endereços exatos.
 
 Na web, pressione `/` para buscar e `N` para abrir **Novo link**. Use `Esc` para sair do campo sem apagar a consulta ou para fechar a janela. O botão × dentro da busca limpa a consulta e mantém os filtros.
 
@@ -31,7 +31,7 @@ uv run --env-file .env python -m app.semantica
 
 O comando baixa o MiniLM multilíngue quantizado e indexa os links ativos. As consultas rodam na CPU, sem enviar textos ao provedor do modelo. A busca reaproveita os vetores no SQLite e atualiza os itens novos ou alterados na próxima pesquisa. Sem o modelo, a galeria avisa e usa a busca por palavras.
 
-O modelo lê os primeiros 128 tokens do conjunto de título, OCR, texto, autor e domínio. Trechos no fim de posts longos podem ficar de fora. O índice e o texto extraído das imagens ficam em cada dispositivo, fora da sincronização D1.
+Na web, o modelo lê os primeiros 128 tokens do conjunto de título, texto, autor e início do texto da imagem. O fim de posts longos e o restante do texto da imagem ainda são achados pelas palavras. No Android, a ordem é título, OCR, texto, autor e domínio, e trechos no fim podem ficar de fora. O índice e o texto extraído das imagens ficam em cada dispositivo, fora da sincronização D1.
 
 Para processar as imagens antigas no computador, use `uv run --env-file .env python -m app.reprocessar_ocr` depois de preparar o modelo. O comando baixa imagens de links ativos ainda sem OCR, preserva as categorias e atualiza o índice. Uma nova execução tenta novamente as imagens que ficaram sem texto.
 
@@ -52,7 +52,7 @@ Python 3.12+, FastAPI, SQLite, Jinja2, JavaScript sem framework. Classificação
 ## Requisitos
 
 - [uv](https://docs.astral.sh/uv/)
-- GPU NVIDIA é opcional: o modelo tem 322 milhões de parâmetros e também roda em CPU. Em GPU ele ocupa cerca de 2 GB.
+- GPU NVIDIA é opcional: o modelo tem 322 milhões de parâmetros e também roda em CPU. Em GPU ele ocupa cerca de 2 GB, liberados após alguns minutos sem uso.
 - Cerca de 6 GB de disco para o PyTorch e 650 MB para o modelo, baixado na primeira classificação.
 
 ## Como rodar
@@ -86,6 +86,8 @@ O menu Compartilhar e a instalação como app exigem um endereço **https** que 
 | `GALERIA_HTTPS` | não | `1` quando o acesso é por https: o cookie de sessão só trafega em conexão segura. |
 | `GALERIA_BANCO` | não | Caminho do banco SQLite. Padrão `data/galeria.db`. |
 | `GALERIA_MODELO` | não | Modelo Laya usado. Padrão `convaiinnovations/laya-multilingual`. |
+| `GALERIA_MODELO_REVISAO` | não | Versão do modelo no Hugging Face. O modelo padrão já vem com uma versão fixada; outros usam a mais recente. |
+| `GALERIA_DESCARGA_MINUTOS` | não | Minutos sem uso até um modelo (Laya, busca por ideias ou OCR) sair da memória. Padrão `5`; aceita frações. `0` mantém carregado. |
 | `GALERIA_LIMITE_REVISAO` | não | Confiança abaixo da qual o link vai para "A revisar". Padrão `0.85`. |
 | `GALERIA_FUSO` | não | Fuso das datas. Padrão `America/Sao_Paulo`. |
 | `GALERIA_SEM_FUNDO` | não | `1` desliga a busca de metadados e a classificação (testes e demonstração). |
@@ -106,11 +108,11 @@ uv run pytest         # testes do servidor
 bun test tests/extension # testes da extensão
 ```
 
-Os testes não carregam o modelo nem acessam a rede.
+Os testes não carregam o Laya nem acessam a rede.
 
 ## Estrutura
 
-- `app/` — servidor: rotas (`main.py`), banco (`db.py`), metadados (`metadata.py`), classificação e fila (`classificador.py`), páginas e arquivos estáticos.
+- `app/` — servidor: rotas (`main.py`), banco (`db.py`), metadados (`metadata.py`), classificação e fila (`classificador.py`), processos dos modelos (`processos.py`), páginas e arquivos estáticos.
 - `android/` — aplicativo Android nativo (Kotlin + Jetpack Compose) com dashboard, categorias, Share Intent, sincronização com Cloudflare D1 e importação automática dos itens salvos do X.
 - `extension/` — extensão do navegador.
 - `scripts/` — iniciar, validar e criar dados de demonstração.

@@ -1,5 +1,7 @@
 // Observa a requisição feita pelo próprio X, sem alterar conteúdo ou ler suas respostas.
 (() => {
+  // Descarta cedo as outras requisições do X, sem copiar cabeçalhos; `publicar` faz a conferência completa.
+  const interessa = url => String(url).includes('Bookmark');
   function publicar(raw, method, headers, ok) {
     try {
       const url = new URL(raw, location.origin);
@@ -15,9 +17,11 @@
   window.fetch = async function(input, init) {
     const resposta = await original.apply(this, arguments);
     try {
+      const url = input instanceof Request ? input.url : input;
+      if (!interessa(url)) return resposta;
       const headers = new Headers(input instanceof Request ? input.headers : undefined);
       new Headers(init?.headers).forEach((v, k) => headers.set(k, v));
-      publicar(typeof input === 'string' || input instanceof URL ? input : input.url,
+      publicar(url,
         init?.method || (input instanceof Request ? input.method : 'GET'), headers, resposta.ok);
     } catch { /* mantém a resposta original */ }
     return resposta;
@@ -26,7 +30,8 @@
   const { open, setRequestHeader, send } = XMLHttpRequest.prototype;
   XMLHttpRequest.prototype.open = function(method, url) {
     const result = open.apply(this, arguments);
-    chamadas.set(this, { method, url, headers: new Headers() });
+    if (interessa(url)) chamadas.set(this, { method, url, headers: new Headers() });
+    else chamadas.delete(this);
     return result;
   };
   XMLHttpRequest.prototype.setRequestHeader = function(name, value) {

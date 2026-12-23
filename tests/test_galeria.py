@@ -264,7 +264,7 @@ class Falso:
     def classificar(self, texto, categorias):
         self.textos.append(texto)
         assert len(categorias) >= 2
-        return self.resposta
+        return [self.resposta, *((n, 0.03) for n in categorias if n != self.resposta[0])][:3]
 
 
 def test_fundo_busca_metadados_e_classifica(cliente):
@@ -363,6 +363,8 @@ def test_previa_sugere_categoria_sem_salvar(cliente, modelo_falso):
         design,
         0.91,
     )
+    assert next((s["nome"], s["confianca"]) for s in p["sugestoes"]) == ("Design", 0.91)
+    assert len({s["id"] for s in p["sugestoes"]}) == 3
     assert links() == []
     assert "não parece um link" in cliente.post("/previa", data={"url": "nada"}).json()["erro"]
 
@@ -419,6 +421,7 @@ def test_previa_segue_quando_o_modelo_falha(cliente, api, monkeypatch):
         json={"url": "https://x.com/a/status/1", "texto": "oi"},
         headers=api,
     ).json()
+    assert p["sugestoes"] == []
     assert p["categoria_id"] is None and "Escolha uma abaixo" in p["aviso"] and "sem GPU" not in str(p)
 
 

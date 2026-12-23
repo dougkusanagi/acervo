@@ -5,6 +5,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 RAIZ = Path(__file__).resolve().parent.parent
+MODELO_PADRAO = "convaiinnovations/laya-multilingual"
+REVISAO_MODELO = "d271d5625fc09acfb6e28398584275fdbec9134f"
 
 
 def banco() -> Path:
@@ -21,7 +23,22 @@ def limite_revisao() -> float:
 
 
 def modelo() -> str:
-    return os.environ.get("GALERIA_MODELO", "convaiinnovations/laya-multilingual")
+    return os.environ.get("GALERIA_MODELO", MODELO_PADRAO)
+
+
+def modelo_revisao() -> str | None:
+    """Versão do modelo no Hugging Face. Só o modelo padrão tem versão fixada."""
+    fixada = REVISAO_MODELO if modelo() == MODELO_PADRAO else ""
+    return os.environ.get("GALERIA_MODELO_REVISAO", "").strip() or fixada or None
+
+
+def descarga_segundos() -> float:
+    """Tempo sem uso até descarregar um modelo da memória. Zero mantém carregado."""
+    try:
+        minutos = float(os.environ.get("GALERIA_DESCARGA_MINUTOS", "").strip() or 5)
+    except ValueError:
+        minutos = 5
+    return minutos * 60 if 0 <= minutos <= 7 * 24 * 60 else 300
 
 
 def fundo_ativo() -> bool:

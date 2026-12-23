@@ -7,9 +7,9 @@ class ClassificadorFalso:
     def __init__(self) -> None:
         self.ultimo_texto = ""
 
-    def classificar(self, texto: str, categorias: dict[str, str]) -> tuple[str, float]:
+    def classificar(self, texto: str, categorias: dict[str, str]) -> list[tuple[str, float]]:
         self.ultimo_texto = texto
-        return next(iter(categorias)), 0.91
+        return [(next(iter(categorias)), 0.91)]
 
 
 def test_precisa_ocr_so_quando_texto_e_curto_e_ha_imagem():
@@ -66,3 +66,15 @@ def test_previa_preserva_confianca_baixa_sem_distribuicao(banco_limpo):
     )
     assert resultado["categoria_id"] is not None
     assert resultado["confianca"] == 0.32
+
+
+def test_laya_devolve_as_tres_mais_provaveis_em_ordem():
+    class Agente:
+        def predict(self, dados, pergunta):
+            chances = {"Humor": 0.1, "Design": 0.4, "IA": 0.3, "Jogos": 0.2}
+            return {"answers": {"categoria": {"choice": "Design", "answer_confidence": 0.4, "probabilities": chances}}}
+
+    modelo = classificador.Laya()
+    modelo._agente = Agente()
+    categorias = dict.fromkeys(("Humor", "Design", "IA", "Jogos"), "")
+    assert modelo.classificar("texto", categorias) == [("Design", 0.4), ("IA", 0.3), ("Jogos", 0.2)]

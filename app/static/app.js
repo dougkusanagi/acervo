@@ -535,13 +535,29 @@ if (formPrevia) {
     sel.replaceChildren(new Option('Sem categoria', ''), ...p.categorias.map((c) => new Option(c.nome, c.id)));
     sel.value = p.categoria_id ?? '';
     sel._sincronizar?.();
+    const opcoes = (p.sugestoes || []).map((s) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'botao';
+      b.textContent = s.nome;
+      b.value = s.id;
+      b.addEventListener('click', () => { sel.value = s.id; sel._sincronizar?.(); marcarOpcao(); });
+      return b;
+    });
+    parte('opcoes').replaceChildren(...opcoes);
+    parte('opcoes').hidden = !opcoes.length;
+    marcarOpcao();
     parte('sugestao').textContent = p.categoria_id
       ? `Sugestão do modelo, com ${Math.round(p.confianca * 100)}% de certeza. Troque se não combinar.`
       : 'O modelo não sugeriu categoria para este link. Escolha uma, se quiser.';
     parte('cartao').hidden = false;
     parte('categoria').hidden = false;
-    (sel._gatilho || sel).focus();
+    (opcoes[0] || sel._gatilho || sel).focus();
   };
+  const marcarOpcao = () => {
+    for (const b of parte('opcoes').children) b.setAttribute('aria-pressed', String(b.value === campo('categoria_id').value));
+  };
+  campo('categoria_id').addEventListener('change', marcarOpcao);
   campo('url').addEventListener('change', prever);
   prever();
 }

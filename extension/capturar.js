@@ -52,20 +52,33 @@
     sel.style.cssText = 'width:100%;min-height:36px;margin:8px 0;border-radius:8px;font:inherit;padding:0 8px;background:#fffdf8;color:#1d1b16';
     sel.append(new Option('Sem categoria', ''), ...p.categorias.map((c) => new Option(c.nome, c.id)));
     sel.value = p.categoria_id ?? '';
+    // Um clique numa das mais prováveis já salva; as demais ficam na lista.
+    const rapidas = document.createElement('div');
+    rapidas.setAttribute('role', 'group');
+    rapidas.setAttribute('aria-label', 'Salvar em');
+    rapidas.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-top:10px';
+    const opcoes = (p.sugestoes || []).map((s) => {
+      const b = botao(s.nome);
+      b.title = `Salvar em “${s.nome}” (${Math.round(s.confianca * 100)}% de certeza)`;
+      b.addEventListener('click', () => { sel.value = s.id; confirmado = true; salvar(); });
+      rapidas.append(b);
+      return b;
+    });
     const salvarAgora = botao(p.existente ? 'Atualizar categoria' : 'Salvar', true);
     const desistir = botao(p.existente ? 'Cancelar' : 'Não salvar');
     const linha = document.createElement('div');
     linha.style.cssText = 'display:flex;gap:8px';
     linha.append(salvarAgora, desistir);
-    painel.append(sel, linha);
+    painel.append(...(opcoes.length ? [rapidas] : []), sel, linha);
 
     let confirmado = !!p.existente;
     let resta = ESPERA;
-    const sugestao = p.categoria_id ? `Sugestão do modelo (${Math.round(p.confianca * 100)}% de certeza).` : (p.aviso || 'O modelo não sugeriu categoria.');
-    const mostrar = () => { texto.textContent = p.existente ? 'Já está no Acervo. Você pode trocar a categoria.' : confirmado ? 'Escolha a categoria e salve.' : `${sugestao} Salva sozinho em ${resta} s.`; };
+    const sugestao = p.categoria_id ? `Sugestão: ${sel.selectedOptions[0].text} (${Math.round(p.confianca * 100)}% de certeza).` : (p.aviso || 'O modelo não sugeriu categoria.');
+    const mostrar = () => { texto.textContent = p.existente ? 'Já está no Acervo. Você pode trocar a categoria.' : confirmado ? 'Escolha a categoria e salve.' : `${sugestao} Salva sozinho em ${resta} s.${opcoes.length ? ' Ou salve com um clique em:' : ''}`; };
     mostrar();
     const relogio = p.existente ? null : setInterval(() => { resta -= 1; if (resta <= 0) salvar(); else mostrar(); }, 1000);
     const assumir = () => { confirmado = true; clearInterval(relogio); mostrar(); };
+    opcoes.forEach((b) => b.addEventListener('focus', assumir));
     sel.addEventListener('pointerdown', assumir);
     sel.addEventListener('focus', assumir);
     sel.addEventListener('change', assumir);

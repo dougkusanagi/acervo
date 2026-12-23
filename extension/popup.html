@@ -19,6 +19,9 @@
   #titulo { margin: 0 0 10px; font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
   label { display: block; font-weight: 600; font-size: 13px; }
   select { width: 100%; min-height: 36px; margin-top: 4px; padding: 0 8px; font: inherit; color: inherit; background: var(--fundo); border: 1px solid var(--linha); border-radius: 9px; }
+  #opcoes-categoria { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+  #opcoes-categoria button { width: auto; min-height: 34px; margin: 0; }
+  #opcoes-categoria button[aria-pressed="true"] { background: var(--texto); border-color: var(--texto); color: var(--fundo); }
   #sugestao, .nota { margin: 6px 0 0; font-size: 12.5px; color: var(--suave); }
   #estado { margin: 8px 0 0; overflow-wrap: anywhere; }
   #estado:empty { display: none; }
@@ -50,6 +53,7 @@
 <h2 id="pagina-titulo">Esta página</h2>
 <div id="previa" hidden>
   <p id="titulo"></p>
+  <div id="opcoes-categoria" role="group" aria-label="Categorias mais prováveis" hidden></div>
   <label for="categoria">Categoria</label>
   <select id="categoria"></select>
   <p id="sugestao"></p>

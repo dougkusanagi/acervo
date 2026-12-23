@@ -171,6 +171,16 @@ def sincronizar_conta(conta_id: str, cliente: ClienteD1 | None = None) -> dict[s
                 cli.fechar()
 
 
+def _baixar_links(cli: ClienteD1, conta_id: str, urls: list[str]) -> list[dict[str, Any]]:
+    """Conteúdo dos links pedidos. Se forem muitos (aparelho novo), baixa todos numa só consulta."""
+    if not urls:
+        return []
+    if len(urls) > 90:  # o D1 aceita até 100 parâmetros por consulta
+        return cli.executar("SELECT * FROM links WHERE conta_id = ?", [conta_id])
+    marcas = ", ".join("?" for _ in urls)
+    return cli.executar(f"SELECT * FROM links WHERE conta_id = ? AND url IN ({marcas})", [conta_id, *urls])
+
+
 def _sincronizar(conta_id: str, cli: ClienteD1) -> dict[str, Any]:
     if not cli.ativo:
         raise ErroD1("Cloudflare D1 não está configurado.")
@@ -275,8 +285,9 @@ def _sincronizar(conta_id: str, cli: ClienteD1) -> dict[str, Any]:
         locais_links = [dict(r) for r in con.execute("SELECT * FROM links WHERE conta_id = ?", (conta_id,)).fetchall()]
 
     # 3. Sincroniza links (por conta_id + url).
-    remotos_links = cli.executar("SELECT * FROM links WHERE conta_id = ?", [conta_id])
-    mapa_rem_links = {r["url"]: r for r in remotos_links}
+    # Compara só endereço e data; o conteúdo vem apenas dos links novos ou mais recentes no D1.
+    resumo_links = cli.executar("SELECT url, atualizado_em FROM links WHERE conta_id = ?", [conta_id])
+    mapa_rem_links = {r["url"]: r for r in resumo_links}
     mapa_loc_links = {r["url"]: r for r in locais_links}
 
     links_para_enviar = [
@@ -335,15 +346,27 @@ def _sincronizar(conta_id: str, cli: ClienteD1) -> dict[str, Any]:
         )
         enviados_links += len(lote)
 
+    remotos_links = _baixar_links(
+        cli,
+        conta_id,
+        [
+            r["url"]
+            for r in resumo_links
+            if (loc := mapa_loc_links.get(r["url"])) is None
+            or str(r.get("atualizado_em") or "") > str(loc["atualizado_em"])
+        ],
+    )
     with db.conectar() as con:
         for rem in remotos_links:
             loc = mapa_loc_links.get(rem["url"])
             cat_id = uid_para_id.get(rem.get("categoria_uid"))
             if loc is None:
-                con.execute(
+                # Se o link foi salvo aqui durante a sincronização, a próxima compara as datas.
+                recebidos_links += con.execute(
                     "INSERT INTO links (conta_id, url, dominio, titulo, texto, autor, imagem, origem, publicado_em,"
                     " criado_em, atualizado_em, excluido_em, estado, aviso, categoria_id, confianca, categoria_manual)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                    " ON CONFLICT(conta_id, url) DO NOTHING",
                     (
                         conta_id,
                         rem["url"],
@@ -363,8 +386,7 @@ def _sincronizar(conta_id: str, cli: ClienteD1) -> dict[str, Any]:
                         rem.get("confianca"),
                         int(rem.get("categoria_manual") or 0),
                     ),
-                )
-                recebidos_links += 1
+                ).rowcount
             elif str(rem.get("atualizado_em") or "") > str(loc["atualizado_em"]):
                 con.execute(
                     "UPDATE links SET dominio = ?, titulo = ?, texto = ?, autor = ?, imagem = ?, origem = ?,"

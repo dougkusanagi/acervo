@@ -5,12 +5,14 @@ import threading
 
 import httpx
 
-from . import metadata
+from . import metadata, processos
 
 log = logging.getLogger("galeria")
 
 LIMITE_IMAGEM_BYTES = 5_000_000
 LIMITE_TEXTO_CURTO = 160
+
+THREADS = 4  # sem limite, cada uma das três redes cria uma thread por núcleo
 
 _trava = threading.Lock()
 _motor = None
@@ -21,12 +23,12 @@ def _carregar_motor():
     if _motor is None:
         from rapidocr_onnxruntime import RapidOCR
 
-        _motor = RapidOCR()
+        _motor = RapidOCR(intra_op_num_threads=THREADS, inter_op_num_threads=1)
     return _motor
 
 
-def extrair_texto_bytes(conteudo: bytes) -> str:
-    """Roda RapidOCR offline sobre os bytes de uma imagem."""
+def ler_bytes_local(conteudo: bytes) -> str:
+    """Roda RapidOCR offline sobre os bytes de uma imagem, no processo atual."""
     if not conteudo:
         return ""
     with _trava:
@@ -38,7 +40,15 @@ def extrair_texto_bytes(conteudo: bytes) -> str:
     return " ".join(x for x in linhas if x)[:1200]
 
 
-def extrair_texto_imagem(url_imagem: str) -> str:
+_trabalhador = processos.Trabalhador("app.ocr", "ler_bytes_local")
+
+
+def extrair_texto_bytes(conteudo: bytes) -> str:
+    """Lê a imagem no processo do OCR, que se encerra quando fica sem uso."""
+    return _trabalhador.pedir(conteudo) if conteudo else ""
+
+
+def extrair_texto_imagem(url_imagem: str, ler_bytes=extrair_texto_bytes) -> str:
     """Baixa uma imagem pública e extrai o texto contido nela via OCR local."""
     url = (url_imagem or "").strip()
     if not url.startswith(("http://", "https://")):
@@ -59,7 +69,7 @@ def extrair_texto_imagem(url_imagem: str) -> str:
                 corpo.extend(parte)
                 if len(corpo) > LIMITE_IMAGEM_BYTES:
                     return ""
-        return extrair_texto_bytes(bytes(corpo))
+        return ler_bytes(bytes(corpo))
     except Exception:
         log.debug("OCR ignorado para %s", url, exc_info=True)
         return ""

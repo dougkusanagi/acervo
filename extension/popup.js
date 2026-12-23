@@ -47,14 +47,30 @@ async function prever() {
   el('titulo').textContent = p.titulo || p.texto || p.url;
   el('categoria').replaceChildren(new Option('Sem categoria', ''), ...p.categorias.map((c) => new Option(c.nome, c.id)));
   el('categoria').value = p.categoria_id ?? '';
+  const opcoes = (p.sugestoes || []).map((s) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = s.nome;
+    b.value = s.id;
+    b.addEventListener('click', () => { el('categoria').value = s.id; marcarOpcao(); });
+    return b;
+  });
+  el('opcoes-categoria').replaceChildren(...opcoes);
+  el('opcoes-categoria').hidden = !opcoes.length;
+  marcarOpcao();
   el('sugestao').textContent = p.existente ? 'Já está no Acervo. Você pode trocar a categoria.' : p.categoria_id
     ? `Sugestão do modelo, com ${Math.round(p.confianca * 100)}% de certeza.`
     : (p.aviso || 'O modelo não sugeriu categoria para esta página.');
   el('previa').hidden = false;
   el('salvar').disabled = false;
   estado('');
-  el('categoria').focus();
+  (opcoes[0] || el('categoria')).focus();
 }
+
+function marcarOpcao() {
+  for (const b of el('opcoes-categoria').children) b.setAttribute('aria-pressed', String(b.value === el('categoria').value));
+}
+el('categoria').addEventListener('change', marcarOpcao);
 
 el('salvar').addEventListener('click', async () => {
   el('salvar').disabled = true;

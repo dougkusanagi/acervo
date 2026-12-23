@@ -11,6 +11,10 @@ def _iniciar():
     ocr._motor = RapidOCR(intra_op_num_threads=1, inter_op_num_threads=1)
 
 
+def _extrair(url):
+    return ocr.extrair_texto_imagem(url, ocr.ler_bytes_local)  # já está num processo próprio
+
+
 def executar():
     db.iniciar()
     with db.conectar() as con:
@@ -24,7 +28,7 @@ def executar():
         ]
     encontrados = 0
     with ProcessPoolExecutor(max_workers=5, initializer=_iniciar) as pool:
-        for i, (url, texto) in enumerate(zip(urls, pool.map(ocr.extrair_texto_imagem, urls), strict=True), 1):
+        for i, (url, texto) in enumerate(zip(urls, pool.map(_extrair, urls), strict=True), 1):
             if texto:
                 with db.conectar() as con:
                     con.execute(

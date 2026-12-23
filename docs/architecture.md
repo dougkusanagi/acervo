@@ -16,7 +16,7 @@ flowchart LR
   web --> db[(SQLite)]
   fundo[Fila em segundo plano] --> db
   fundo -->|metadados| sites[Sites e posts públicos do X]
-  fundo -->|categoria| laya[Modelo Laya local]
+  fundo -->|categoria| laya[Processo do modelo Laya]
   web -->|acorda| fundo
 ```
 
@@ -24,13 +24,15 @@ flowchart LR
 
 - Servidor (`app/main.py`): páginas, login por senha única, API da extensão por token.
 - Banco (`app/db.py`): links, categorias e configuração (token, segredo de sessão). Link removido fica marcado, para não voltar numa importação.
-- Fila em segundo plano (`app/classificador.py`): uma thread no mesmo processo. Estados do link: `novo` (falta ler a página) → `classificar` → `pronto`.
+- Fila em segundo plano (`app/classificador.py`): uma thread no processo do servidor. Estados do link: `novo` (falta ler a página) → `classificar` → `pronto`.
+- Processos dos modelos (`app/processos.py`): Laya, MiniLM (busca por ideias) e RapidOCR rodam cada um no próprio processo, iniciado no primeiro pedido e encerrado após `GALERIA_DESCARGA_MINUTOS` sem uso. Atendem um pedido por vez; uma queda repete o pedido uma vez. Encerram junto com o servidor. Veja o ADR 0005.
 - Metadados (`app/metadata.py`): Open Graph para sites; serviço de posts incorporados para posts públicos do X. Recusa endereços de rede interna.
 - Extensão (`extension/`): lê a página aberta, oferece salvar um post ao clicar no botão de salvar do X e mantém uma alternativa de importação por rolagem.
 - Captura da sessão (`x-captura.js` e `x-ponte.js`): observa uma requisição de bookmarks do próprio X e guarda apenas os cabeçalhos necessários em `chrome.storage.session`. Cookies permanecem no navegador.
 - Coleta paginada (`x-api.js` e `x-importacao.js`): busca uma página por vez no serviço da extensão, sem depender da aba. Persiste um lote antes do envio e avança o cursor somente após a confirmação do Acervo. Usa timer e alarme de recuperação; sessão inválida, limite e respostas ambíguas pausam. O popup controla e consulta o estado.
 - Progresso local: cursor, lote pendente, contagens, conta do X e assinatura da conexão com o Acervo. Nenhuma credencial do X vai ao armazenamento persistente ou servidor. Reabrir o navegador exige capturar novamente a sessão; não perde o lote pendente.
-- Prévia (`classificador.previa`): lê a página e sugere a categoria sem gravar; o link só é gravado quando a pessoa confirma.
+- Busca inteligente (`app/semantica.py`): junta a ordem por significado (MiniLM) com a ordem por palavras (BM25), somando as posições nas duas. Entra no resultado o link com semelhança mínima ou que cobre parte suficiente das palavras da busca. Mudar o texto indexado refaz os vetores na busca seguinte.
+- Prévia (`classificador.previa`): lê a página e sugere até três categorias, da mais provável para a menos, sem gravar; o link só é gravado quando a pessoa confirma.
 
 ## Decisões
 

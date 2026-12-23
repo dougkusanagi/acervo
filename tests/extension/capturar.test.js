@@ -17,6 +17,7 @@ function simular({ capturar, storageFalha = false }) {
       replaceChildren(...filhos) { this.children = filhos; },
       remove() { this.removido = true; },
       addEventListener(tipo, fn) { (this.oids ??= {})[tipo] = fn; },
+      get selectedOptions() { return this.children.filter(o => String(o.value) === String(this.value)); },
     };
     nodes.push(no);
     return no;
@@ -103,4 +104,20 @@ test('ao salvar de novo permite trocar ou limpar a categoria sem envio automáti
   seletor.value = '';
   nodes.find(n => n.textContent === 'Atualizar categoria').oids.click();
   expect(mensagens[1].itens[0]).toMatchObject({ categoria_id: '', confirmado: true });
+});
+
+test('um clique numa categoria provável salva nela como escolha confirmada', async () => {
+  const { context, nodes, clique } = simular({ capturar: true });
+  const mensagens = [];
+  context.chrome.runtime.sendMessage = async msg => {
+    mensagens.push(msg);
+    return msg.tipo === 'previa'
+      ? { categoria_id: 7, confianca: 0.4, categorias: [{ id: 7, nome: 'Design' }, { id: 8, nome: 'IA' }],
+        sugestoes: [{ id: 7, nome: 'Design', confianca: 0.4 }, { id: 8, nome: 'IA', confianca: 0.3 }] }
+      : { criado: 1 };
+  };
+  await clique();
+  await new Promise(r => setTimeout(r, 0));
+  nodes.find(n => n.tag === 'button' && n.textContent === 'IA').oids.click();
+  expect(mensagens[1].itens[0]).toMatchObject({ categoria_id: 8, confirmado: true });
 });

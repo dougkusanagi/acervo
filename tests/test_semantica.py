@@ -87,7 +87,7 @@ def test_modelo_local_entre_idiomas():
     from huggingface_hub.errors import LocalEntryNotFoundError
 
     try:
-        v = semantica._vetores(
+        v = semantica._vetores_local(
             ["como organizar filtros em painéis", "Dashboard filter layout best practices", "Carrot cake recipe"]
         )
     except LocalEntryNotFoundError:
@@ -104,3 +104,32 @@ def test_controle_busca_inteligente(cliente, vetores):
         assert controle.has_attr("checked") == ativo
         assert controle.parent.find("svg") is not None
         assert pagina.select_one("#q")["placeholder"] == ("Descreva o que procura…" if ativo else "Buscar")
+
+
+def test_junta_palavras_e_significado(cliente, vetores):
+    with db.conectar() as con:
+        cid = db.garantir_conta_padrao(con)["id"]
+        por_palavra = salvar(con, "instalação-do-linux")
+        ideia = salvar(con, "layout")
+        os_dois = salvar(con, "dashboard-linux")
+        for n in range(8):
+            salvar(con, f"bolo{n}")
+        filtro = db.filtro_sql(cid, "", "", False)
+        # Pela semelhança sozinha, "instalação-do-linux" não entraria.
+        assert semantica.buscar(con, "painel instalacao linux", *filtro) == [os_dois, por_palavra, ideia]
+        # Palavras comuns ("do") não trazem resultado.
+        assert por_palavra not in semantica.buscar(con, "painel do", *filtro)
+
+
+def test_texto_da_imagem_nao_empurra_o_post_para_fora_do_modelo(cliente, vetores):
+    with db.conectar() as con:
+        cid = db.garantir_conta_padrao(con)["id"]
+        for n in range(8):
+            salvar(con, f"bolo{n}")
+        lid = salvar(con, "foto")
+        con.execute("UPDATE links SET imagem = 'a', texto = 'texto do post' WHERE id = ?", (lid,))
+        con.execute("INSERT INTO busca_ocr VALUES (?, 'a', ?)", (lid, "ruído " * 200 + "abacate"))
+        filtro = db.filtro_sql(cid, "", "", False)
+        assert semantica.buscar(con, "painel abacate", *filtro) == [lid]  # achado pela palavra no fim da imagem
+    indexado = next(t for t in vetores if "foto" in t)
+    assert indexado.startswith("foto\ntexto do post") and "abacate" not in indexado

@@ -4,28 +4,53 @@ import logging
 import os
 import threading
 
-from . import config, db, metadata, ocr
+from . import config, db, metadata, ocr, processos
 
 log = logging.getLogger("galeria")
 
 
+# Categorias mais prováveis primeiro, cada uma com a confiança do modelo.
+Sugestoes = list[tuple[str, float]]
+MAX_SUGESTOES = 3
+
+_ARQUIVOS_MODELO = ("rl_agent_config.json", "model.safetensors", "tokenizer/*", "encoder/*")
+
+
+def _pasta_modelo() -> str | None:
+    """Cópia já baixada do modelo, para carregar sem consultar a internet. None se estiver incompleta."""
+    from huggingface_hub import snapshot_download
+    from huggingface_hub.errors import LocalEntryNotFoundError
+
+    if os.path.exists(config.modelo()):
+        return None  # já é uma pasta local
+    try:
+        pasta = snapshot_download(
+            config.modelo(), revision=config.modelo_revisao(), allow_patterns=_ARQUIVOS_MODELO, local_files_only=True
+        )
+    except (LocalEntryNotFoundError, ValueError):
+        return None
+    necessarios = (*_ARQUIVOS_MODELO[:2], "tokenizer/tokenizer.json", "encoder/config.json")
+    return pasta if all(os.path.exists(os.path.join(pasta, n)) for n in necessarios) else None
+
+
 class Laya:
-    """Carrega o modelo na primeira classificação e o mantém em memória."""
+    """Carrega o modelo na primeira classificação e o mantém na memória do processo atual."""
 
     def __init__(self) -> None:
         self._agente = None
         self._trava = threading.Lock()  # a fila e a prévia usam o mesmo modelo
 
-    def classificar(self, texto: str, categorias: dict[str, str]) -> tuple[str, float]:
+    def classificar(self, texto: str, categorias: dict[str, str]) -> Sugestoes:
         with self._trava:
             return self._classificar(texto, categorias)
 
-    def _classificar(self, texto: str, categorias: dict[str, str]) -> tuple[str, float]:
+    def _classificar(self, texto: str, categorias: dict[str, str]) -> Sugestoes:
         if self._agente is None:
             os.environ.setdefault("USE_TF", "0")  # evita travamento descrito no cartão do modelo
             import laya
 
-            self._agente = laya.load(config.modelo())
+            pasta = _pasta_modelo()
+            self._agente = laya.load(pasta) if pasta else laya.load(config.modelo(), revision=config.modelo_revisao())
         pergunta = {
             "categoria": {
                 "type": "choice",
@@ -34,7 +59,26 @@ class Laya:
             }
         }
         r = self._agente.predict({"texto": texto}, pergunta)["answers"]["categoria"]
-        return r["choice"], float(r["answer_confidence"])
+        primeira = (r["choice"], float(r["answer_confidence"]))
+        outras = sorted(((n, float(c)) for n, c in r.get("probabilities", {}).items()), key=lambda x: -x[1])
+        return [primeira, *(o for o in outras if o[0] != primeira[0])][:MAX_SUGESTOES]
+
+
+_laya = Laya()
+
+
+def classificar_local(texto: str, categorias: dict[str, str]) -> Sugestoes:
+    """Roda no processo do modelo."""
+    return _laya.classificar(texto, categorias)
+
+
+class LayaIsolado:
+    """O mesmo Laya, num processo que se encerra quando fica sem uso."""
+
+    _trabalhador = processos.Trabalhador("app.classificador", "classificar_local")
+
+    def classificar(self, texto: str, categorias: dict[str, str]) -> Sugestoes:
+        return self._trabalhador.pedir(texto, categorias)
 
 
 def texto_para_classificar(link, texto_ocr: str = "") -> str:
@@ -79,16 +123,19 @@ def previa(
         ).fetchall()
     categoria_id = existente["categoria_id"] if existente else None
     confianca = None
+    sugestoes = []
     texto_ocr = ""
     if not existente and len(categorias) >= 2 and ocr.precisa_ocr(dados["titulo"], dados["texto"], dados["imagem"]):
         texto_ocr = ler_ocr(dados["imagem"])
     if not existente and len(categorias) >= 2 and (dados["titulo"] or dados["texto"] or texto_ocr):
         link = dados | {"dominio": db.dominio(url)}
         try:
-            nome, confianca = classificador.classificar(
+            provaveis = classificador.classificar(
                 texto_para_classificar(link, texto_ocr), {c["nome"]: c["descricao"] or c["nome"] for c in categorias}
             )
-            categoria_id = next((c["id"] for c in categorias if c["nome"] == nome), None)
+            ids = {c["nome"]: c["id"] for c in categorias}
+            sugestoes = [{"id": ids[nome], "nome": nome, "confianca": valor} for nome, valor in provaveis]
+            categoria_id, confianca = sugestoes[0]["id"], sugestoes[0]["confianca"]
         except Exception:
             log.exception("Falha ao classificar na prévia")
             aviso = aviso or "O modelo não conseguiu sugerir uma categoria agora. Escolha uma abaixo."
@@ -99,6 +146,7 @@ def previa(
         "existente": bool(existente),
         "categoria_id": categoria_id,
         "confianca": confianca,
+        "sugestoes": sugestoes,
         "categorias": [{"id": c["id"], "nome": c["nome"]} for c in categorias],
     }
 
@@ -107,7 +155,7 @@ class Fundo:
     """Uma thread: busca metadados dos links novos e depois os categoriza."""
 
     def __init__(self, classificador=None, buscar=metadata.buscar, ler_ocr=ocr.extrair_texto_imagem) -> None:
-        self.classificador = classificador or Laya()
+        self.classificador = classificador or LayaIsolado()
         self.buscar = buscar
         self.ler_ocr = ler_ocr
         self.erro = ""  # problema atual do classificador, mostrado na interface
@@ -200,7 +248,7 @@ class Fundo:
                     try:
                         nome, confianca = self.classificador.classificar(
                             texto_para_classificar(link, texto_ocr), criterios
-                        )
+                        )[0]
                         resultado = (por_nome.get(nome), confianca)
                         self.erro = ""
                     except Exception as e:

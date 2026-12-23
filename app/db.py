@@ -120,10 +120,20 @@ def verificar_senha(senha: str, armazenado: str) -> bool:
         return False
 
 
+class Conexao(sqlite3.Connection):
+    """Ao fim do `with`, confirma ou desfaz a transação e fecha: o sqlite3 sozinho deixa aberta."""
+
+    def __exit__(self, *erro):
+        try:
+            return super().__exit__(*erro)
+        finally:
+            self.close()
+
+
 def conectar() -> sqlite3.Connection:
     caminho = config.banco()
     caminho.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(caminho, timeout=30)
+    con = sqlite3.connect(caminho, timeout=30, factory=Conexao)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
     con.execute("PRAGMA journal_mode = WAL")
