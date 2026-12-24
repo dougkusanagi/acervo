@@ -1,5 +1,4 @@
--- Esquema Cloudflare D1 para sincronização de contas do Acervo.
--- Aplicar via: bunx wrangler d1 execute acervo-sync --remote --file=db/d1_schema.sql
+-- Contas, categorias e links. IF NOT EXISTS: o banco original foi criado antes das migrações.
 
 CREATE TABLE IF NOT EXISTS contas (
     id TEXT PRIMARY KEY,

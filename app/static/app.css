@@ -321,6 +321,10 @@ input:focus, textarea:focus, select:focus { border-color: var(--destaque); outli
 .secao { padding: .25rem 1.25rem 1.25rem; }
 .secao h2 { margin-top: 1rem; }
 .secao > :last-child { margin-bottom: 0; }
+.acoes-nuvem { display: flex; flex-wrap: wrap; gap: .5rem; }
+.form-conta { display: grid; gap: .3rem; max-width: 26rem; }
+.form-conta label:not(:first-child) { margin-top: .6rem; }
+.form-conta button { margin-top: .9rem; justify-self: start; }
 .dobra { margin-top: 1rem; border-top: 1px solid var(--linha); }
 .dobra > summary { padding: .75rem 0; cursor: pointer; font-weight: 600; }
 .dobra > :last-child { margin-bottom: 0; }

@@ -1,33 +1,36 @@
-"""Conflitos entre aparelhos: dois bancos locais sincronizando pelo mesmo D1 simulado."""
+"""Conflitos entre aparelhos: dois bancos locais sincronizando pelo mesmo serviço."""
 
 import pytest
 
-from app import d1, db
-from tests.test_contas_d1 import D1EmMemoria
+from app import db, nuvem
 
 T1, T2, T3 = (f"2026-01-0{n}T00:00:00+00:00" for n in (1, 2, 3))
 
 
-class D1Contado(D1EmMemoria):
-    def __init__(self):
-        self.linhas_completas = 0
-        self.depois_do_resumo = None
-        super().__init__()
+class ClienteContado(nuvem.ClienteNuvem):
+    """Conta os links baixados e permite mudar algo no meio da sincronização."""
 
-    def executar(self, sql, params=None):
-        assert len(params or []) <= 100  # limite do D1
-        r = super().executar(sql, params)
-        if sql.startswith("SELECT * FROM links"):
-            self.linhas_completas += len(r)
-        if sql.startswith("SELECT url, atualizado_em") and self.depois_do_resumo:
-            acao, self.depois_do_resumo = self.depois_do_resumo, None
+    baixados = 0
+    depois_do_estado = None
+
+    def estado(self):
+        r = super().estado()
+        if acao := ClienteContado.depois_do_estado:
+            ClienteContado.depois_do_estado = None
             acao()
+        return r
+
+    def buscar_links(self, urls):
+        r = super().buscar_links(urls)
+        ClienteContado.baixados += len(r)
         return r
 
 
 @pytest.fixture
-def aparelhos(tmp_path, monkeypatch):
-    remoto = D1Contado()
+def aparelhos(tmp_path, monkeypatch, nuvem_teste):
+    monkeypatch.setattr(nuvem, "ClienteNuvem", ClienteContado)
+    monkeypatch.setattr(ClienteContado, "baixados", 0)
+    conta_id = nuvem_teste.criar_conta("dois@exemplo.com", "senha-forte")
 
     class Aparelho:
         def __init__(self, nome):
@@ -43,7 +46,7 @@ def aparelhos(tmp_path, monkeypatch):
 
         def gravar(self, url, titulo, quando, excluido=None):
             with self, db.conectar() as con:
-                db.salvar_link(con, {"url": url, "titulo": titulo}, "manual", restaurar=True, conta_id=conta["id"])
+                db.salvar_link(con, {"url": url, "titulo": titulo}, "manual", restaurar=True, conta_id=conta_id)
                 con.execute(
                     "UPDATE links SET titulo = ?, atualizado_em = ?, excluido_em = ? WHERE url = ?",
                     (titulo, quando, excluido, url),
@@ -51,7 +54,7 @@ def aparelhos(tmp_path, monkeypatch):
 
         def sincronizar(self):
             with self:
-                return d1.sincronizar_conta(conta["id"], cliente=remoto)
+                return nuvem.sincronizar_conta(conta_id)
 
         def links(self):
             with self, db.conectar() as con:
@@ -59,15 +62,11 @@ def aparelhos(tmp_path, monkeypatch):
                 return {r["url"]: tuple(r)[1:] for r in linhas}
 
     a, b = Aparelho("a"), Aparelho("b")
-    with a, db.conectar() as con:
-        con.execute("DELETE FROM contas")
-        conta = db.criar_conta(con, "dois@exemplo.com", "senha-forte")
-    a.sincronizar()
-    with b:
-        with db.conectar() as con:
-            con.execute("DELETE FROM contas")
-        assert d1.importar_conta_remota("dois@exemplo.com", "senha-forte", cliente=remoto)
-    yield a, b, remoto
+    for aparelho in (a, b):
+        with aparelho:
+            assert nuvem.entrar("dois@exemplo.com", "senha-forte")["id"] == conta_id
+        aparelho.sincronizar()
+    yield a, b, nuvem_teste
     monkeypatch.undo()
 
 
@@ -133,35 +132,35 @@ def test_mudanca_remota_durante_a_sincronizacao(aparelhos):
     a, b, remoto = aparelhos
     a.gravar(URL, "v1", T1)
     a.sincronizar()
-    remoto.depois_do_resumo = lambda: remoto.con.execute(
-        "UPDATE links SET titulo = 'v2', atualizado_em = ? WHERE url = ?", (T2, URL)
+    ClienteContado.depois_do_estado = lambda: remoto.sql(
+        "UPDATE links SET titulo = 'v2', atualizado_em = ? WHERE url = ?", T2, URL
     )
     b.sincronizar()
     assert b.links()[URL] == ("v2", T2, None)
 
 
 def test_link_salvo_aqui_durante_a_sincronizacao(aparelhos):
-    a, b, remoto = aparelhos
+    a, b, _ = aparelhos
     a.gravar(URL, "de A", T1)
     a.sincronizar()
-    remoto.depois_do_resumo = lambda: b.gravar(URL, "de B, nova", T2)
+    ClienteContado.depois_do_estado = lambda: b.gravar(URL, "de B, nova", T2)
     b.sincronizar()
     assert b.links()[URL] == ("de B, nova", T2, None)
     b.sincronizar(), a.sincronizar()
     assert a.links() == b.links() == {URL: ("de B, nova", T2, None)}
 
 
-@pytest.mark.parametrize("quantos", [89, 90, 91, 200])
+@pytest.mark.parametrize("quantos", [1, 50, 51, 201])
 def test_aparelho_novo_recebe_tudo_e_depois_nao_baixa_de_novo(aparelhos, quantos):
-    a, b, remoto = aparelhos
+    a, b, _ = aparelhos
     for n in range(quantos):
         a.gravar(f"https://exemplo.com/{n}", str(n), T1)
     a.sincronizar()
     assert b.sincronizar()["links_recebidos"] == quantos
     assert a.links() == b.links()
-    remoto.linhas_completas = 0
+    ClienteContado.baixados = 0
     a.sincronizar(), b.sincronizar()
-    assert remoto.linhas_completas == 0
+    assert ClienteContado.baixados == 0
     a.gravar("https://exemplo.com/3", "mudou", T2)
     a.sincronizar(), b.sincronizar()
-    assert remoto.linhas_completas == 1 and b.links()["https://exemplo.com/3"][0] == "mudou"
+    assert ClienteContado.baixados == 1 and b.links()["https://exemplo.com/3"][0] == "mudou"

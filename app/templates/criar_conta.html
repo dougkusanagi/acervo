@@ -5,7 +5,7 @@
 {% block conteudo %}
 <form class="cartao-form" method="post" action="/criar-conta">
   <h1><img src="{{ estatico('icone.svg') }}" alt="" width="36" height="36">Criar conta</h1>
-  <p class="apoio">Crie sua conta para guardar e sincronizar seus links e categorias.</p>
+  <p class="apoio">A conta fica só neste aparelho. Se você já usa o Acervo em outro, <a href="/entrar?voltar={{ voltar | urlencode }}">entre</a> com o mesmo e-mail e senha.</p>
   <input type="hidden" name="voltar" value="{{ voltar }}">
   <label for="email">E-mail</label>
   <input id="email" name="email" type="email" autocomplete="email" required value="{{ email or '' }}" placeholder="voce@exemplo.com" autofocus>

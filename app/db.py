@@ -88,7 +88,7 @@ ORIGENS = {
 
 # Parâmetros de rastreamento removidos antes de guardar a URL.
 _RASTREIO = ("utm_", "fbclid", "gclid", "igshid", "mc_cid", "mc_eid", "ref_src", "ref_url")
-_PBKDF2_ITERACOES = 200_000
+PBKDF2_ITERACOES = 200_000
 
 
 def agora(menos_segundos: int = 0) -> str:
@@ -105,8 +105,8 @@ def normalizar_email(email: str) -> str:
 
 def hash_senha(senha: str) -> str:
     salt = secrets.token_hex(16)
-    derivada = hashlib.pbkdf2_hmac("sha256", senha.encode("utf-8"), salt.encode("ascii"), _PBKDF2_ITERACOES).hex()
-    return f"pbkdf2_sha256${_PBKDF2_ITERACOES}${salt}${derivada}"
+    derivada = hashlib.pbkdf2_hmac("sha256", senha.encode("utf-8"), salt.encode("ascii"), PBKDF2_ITERACOES).hex()
+    return f"pbkdf2_sha256${PBKDF2_ITERACOES}${salt}${derivada}"
 
 
 def verificar_senha(senha: str, armazenado: str) -> bool:

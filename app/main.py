@@ -16,7 +16,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import classificador, config, d1, db, processos, semantica
+from . import classificador, config, db, nuvem, processos, semantica
 from .classificador import Fundo
 
 log = logging.getLogger("galeria")
@@ -125,7 +125,7 @@ async def ciclo(app: FastAPI):
     if config.fundo_ativo():
         fundo.iniciar()
         fundo.acordar()
-        if config.d1_ativo():
+        if config.nuvem_url():
             acordar = app.state.sincronizar = threading.Event()
             parar = threading.Event()
             tarefa = threading.Thread(target=_sincronizacao_automatica, args=(acordar, parar), daemon=True)
@@ -208,16 +208,29 @@ def pagina(request: Request, nome: str, **dados) -> HTMLResponse:
 
 
 def _sincronizar_se_ativo(conta_id: str) -> None:
-    if not config.d1_ativo():
+    if not nuvem.sessao_de(conta_id):
         return
     try:
-        d1.sincronizar_conta(conta_id)
+        nuvem.sincronizar_conta(conta_id)
         _falhas_sync.pop(conta_id, None)
     except Exception as e:
         _falhas_sync[conta_id] = db.agora()
-        if not isinstance(e, d1.ErroD1):
+        if not isinstance(e, nuvem.ErroNuvem):
             raise
-        log.warning("Falha ao sincronizar conta %s com Cloudflare D1", conta_id, exc_info=True)
+        log.warning("Falha ao sincronizar conta %s com a nuvem", conta_id, exc_info=True)
+
+
+def _acordar_sincronizacao(request: Request) -> None:
+    if hasattr(request.app.state, "sincronizar"):
+        request.app.state.sincronizar.set()
+
+
+def _primeira_sincronizacao(request: Request, conta_id: str) -> None:
+    """Logo depois de entrar na nuvem, para a galeria já abrir com os links."""
+    _sincronizar_se_ativo(conta_id)
+    fundo.acordar()
+    if conta_id in _falhas_sync:
+        avisar(request, "Você entrou, mas a sincronização falhou. O Acervo tenta de novo sozinho.", "info")
 
 
 # ---------- acesso ----------
@@ -233,10 +246,9 @@ def entrar_form(request: Request, voltar: str = "/"):
         request,
         "entrar.html",
         voltar=caminho_seguro(voltar),
-        sem_senha=not tem_contas and not config.senha() and not config.d1_ativo(),
+        sem_senha=not tem_contas and not config.senha() and not config.nuvem_url(),
         erro="",
         email="",
-        d1_ativo=config.d1_ativo(),
     )
 
 
@@ -266,15 +278,19 @@ def entrar(request: Request, email: str = Form(""), senha: str = Form(""), volta
                 ):
                     conta = dict(row)
 
-        if conta is None and email_norm and config.d1_ativo():
+        if email_norm and senha and config.nuvem_url() and not (conta and nuvem.sessao_de(conta["id"])):
             try:
-                conta = d1.importar_conta_remota(email_norm, senha)
-            except d1.ErroD1:
-                log.warning("Falha ao consultar conta remota no D1", exc_info=True)
+                if da_nuvem := nuvem.entrar(email_norm, senha):
+                    conta = da_nuvem
+                    _primeira_sincronizacao(request, conta["id"])
+            except nuvem.ErroNuvem as e:
+                # Com a conta já neste aparelho, a senha local basta: funciona sem internet.
+                log.warning("Não foi possível entrar na nuvem: %s", e)
+                erro = "" if conta else str(e)
 
         if conta is None:
             recentes.append(agora)
-            erro = "E-mail ou senha incorretos." if email_norm else "Senha incorreta."
+            erro = erro or ("E-mail ou senha incorretos." if email_norm else "Senha incorreta.")
 
     _falhas[ip] = recentes
     if erro or conta is None:
@@ -285,7 +301,6 @@ def entrar(request: Request, email: str = Form(""), senha: str = Form(""), volta
             sem_senha=False,
             erro=erro,
             email=email_norm,
-            d1_ativo=config.d1_ativo(),
         )
         r.status_code = 401
         return r
@@ -306,7 +321,6 @@ def criar_conta_form(request: Request, voltar: str = "/"):
         voltar=caminho_seguro(voltar),
         erro="",
         email="",
-        d1_ativo=config.d1_ativo(),
     )
 
 
@@ -330,12 +344,6 @@ def criar_conta_post(
         with db.conectar() as con:
             if db.buscar_conta_por_email(con, email_norm):
                 erro = "Já existe uma conta com este e-mail."
-        if not erro and config.d1_ativo():
-            try:
-                if d1.cliente_padrao().buscar_conta_por_email(email_norm):
-                    erro = "Já existe uma conta com este e-mail na nuvem. Entre com sua senha para sincronizar."
-            except d1.ErroD1:
-                log.warning("Não foi possível verificar e-mail no Cloudflare D1", exc_info=True)
 
     if erro:
         r = pagina(
@@ -344,17 +352,15 @@ def criar_conta_post(
             voltar=caminho_seguro(voltar),
             erro=erro,
             email=email_norm,
-            d1_ativo=config.d1_ativo(),
         )
         r.status_code = 400
         return r
 
     with db.conectar() as con:
         conta = db.criar_conta(con, email_norm, senha)
-    _sincronizar_se_ativo(conta["id"])
     request.session["conta_id"] = conta["id"]
     request.session["dentro"] = True
-    avisar(request, "Conta criada com sucesso.")
+    avisar(request, "Conta criada neste aparelho.")
     return RedirectResponse(caminho_seguro(voltar), status_code=303)
 
 
@@ -701,7 +707,7 @@ def excluir_categoria(request: Request, cat_id: int):
     return RedirectResponse("/categorias", status_code=303)
 
 
-# ---------- conexões (extensão, celular e nuvem Cloudflare D1) ----------
+# ---------- conexões (extensão, celular, nuvem e conta) ----------
 
 
 @app.get("/conexoes")
@@ -714,7 +720,8 @@ def conexoes(request: Request):
         "conexoes.html",
         token=conta["token"],
         conta_email=conta["email"],
-        d1_ativo=config.d1_ativo(),
+        nuvem_ligada=bool(config.nuvem_url()),
+        conectada=bool(nuvem.sessao_de(conta_id)),
         ultima_sync=db.ler_config(f"sync:{conta_id}"),
         falha_sync=_falhas_sync.get(conta_id, ""),
         base=str(request.base_url).rstrip("/"),
@@ -727,7 +734,6 @@ def conexoes(request: Request):
 def trocar_token(request: Request):
     conta_id = sessao(request)
     db.novo_token(conta_id)
-    _sincronizar_se_ativo(conta_id)
     avisar(request, "Novo token gerado. Clique em Conectar extensão para ela voltar a funcionar.")
     return RedirectResponse("/conexoes", status_code=303)
 
@@ -735,13 +741,10 @@ def trocar_token(request: Request):
 @app.post("/conexoes/sincronizar")
 async def sincronizar_agora(request: Request):
     conta_id = sessao(request)
-    if not config.d1_ativo():
-        avisar(request, "A sincronização com o Cloudflare D1 não está configurada no arquivo .env.", "erro")
-        return RedirectResponse("/conexoes", status_code=303)
     try:
-        resumo = await run_in_threadpool(d1.sincronizar_conta, conta_id)
+        resumo = await run_in_threadpool(nuvem.sincronizar_conta, conta_id)
         _falhas_sync.pop(conta_id, None)
-    except d1.ErroD1 as exc:
+    except nuvem.ErroNuvem as exc:
         avisar(request, f"Não foi possível sincronizar agora: {exc}", "erro")
         return RedirectResponse("/conexoes", status_code=303)
     avisar(
@@ -751,6 +754,73 @@ async def sincronizar_agora(request: Request):
         f"{resumo['categorias_recebidas']} recebidas.",
     )
     return RedirectResponse("/conexoes", status_code=303)
+
+
+@app.post("/conexoes/nuvem")
+def conectar_nuvem(request: Request, email: str = Form(""), senha: str = Form("")):
+    """Liga a conta aberta à conta da nuvem. Os links dos dois lados se juntam."""
+    conta_id = sessao(request)
+    try:
+        conta = nuvem.entrar(db.normalizar_email(email), senha, conta_local=conta_id)
+    except nuvem.ErroNuvem as e:
+        avisar(request, str(e), "erro")
+        return RedirectResponse("/conexoes", status_code=303)
+    if conta is None:
+        avisar(request, "E-mail ou senha da nuvem incorretos.", "erro")
+        return RedirectResponse("/conexoes", status_code=303)
+    request.session["conta_id"] = conta["id"]
+    avisar(request, "Este aparelho está conectado à nuvem.")
+    _primeira_sincronizacao(request, conta["id"])
+    _acordar_sincronizacao(request)
+    return RedirectResponse("/conexoes", status_code=303)
+
+
+@app.post("/conexoes/nuvem/sair")
+def desconectar_nuvem(request: Request):
+    conta_id = sessao(request)
+    nuvem.sair(conta_id)
+    _falhas_sync.pop(conta_id, None)
+    avisar(request, "Este aparelho não sincroniza mais. Seus links continuam aqui.")
+    return RedirectResponse("/conexoes", status_code=303)
+
+
+@app.post("/conexoes/conta")
+def alterar_conta(
+    request: Request,
+    senha_atual: str = Form(""),
+    email: str = Form(""),
+    nova_senha: str = Form(""),
+    confirmar_senha: str = Form(""),
+):
+    conta_id = sessao(request)
+    email_norm = db.normalizar_email(email)
+    with db.conectar() as con:
+        conta = dict(db.buscar_conta_por_id(con, conta_id))
+        dono = db.buscar_conta_por_email(con, email_norm)
+    erro = ""
+    if not _EMAIL_RE.match(email_norm) or len(email_norm) > 120:
+        erro = "Informe um endereço de e-mail válido."
+    elif nova_senha and len(nova_senha) < 8:
+        erro = "A nova senha precisa ter pelo menos 8 caracteres."
+    elif nova_senha != confirmar_senha:
+        erro = "As duas senhas novas não conferem."
+    elif dono and dono["id"] != conta_id:
+        erro = "Já existe uma conta com este e-mail."
+    elif nuvem.sessao_de(conta_id):
+        try:
+            nuvem.alterar_conta(conta, senha_atual, email_norm, nova_senha)
+        except nuvem.ErroNuvem as e:
+            erro = str(e)
+    elif not db.verificar_senha(senha_atual, conta["senha_hash"]):
+        erro = "A senha atual está incorreta."
+    if not erro:
+        with db.conectar() as con:
+            con.execute(
+                "UPDATE contas SET email = ?, senha_hash = ?, atualizado_em = ? WHERE id = ?",
+                (email_norm, db.hash_senha(nova_senha or senha_atual), db.agora(), conta_id),
+            )
+    avisar(request, erro or "Sua conta foi atualizada.", "erro" if erro else "ok")
+    return RedirectResponse("/conexoes#conta", status_code=303)
 
 
 # ---------- API da extensão (token, sem cookie) ----------
@@ -825,10 +895,8 @@ async def api_links(request: Request):
             _, resultado = db.salvar_link(con, item, origem, restaurar=origem == "extensao", conta_id=conta_id)
             contagem[resultado] = contagem.get(resultado, 0) + 1
     fundo.acordar()
-    if hasattr(request.app.state, "sincronizar") and any(
-        contagem.get(k) for k in ("criado", "restaurado", "atualizado")
-    ):
-        request.app.state.sincronizar.set()
+    if any(contagem.get(k) for k in ("criado", "restaurado", "atualizado")):
+        _acordar_sincronizacao(request)
     return JSONResponse(contagem, headers=CORS)
 
 

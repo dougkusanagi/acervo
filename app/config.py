@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 RAIZ = Path(__file__).resolve().parent.parent
 MODELO_PADRAO = "convaiinnovations/laya-multilingual"
+NUVEM_PADRAO = "https://acervo-nuvem.PENDENTE.workers.dev"
 REVISAO_MODELO = "d271d5625fc09acfb6e28398584275fdbec9134f"
 
 
@@ -53,20 +54,9 @@ def email_padrao() -> str:
     return os.environ.get("GALERIA_EMAIL", "local@acervo.local").strip().lower()
 
 
-def cloudflare_account_id() -> str:
-    return os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
-
-
-def cloudflare_d1_database_id() -> str:
-    return os.environ.get("CLOUDFLARE_D1_DATABASE_ID", "").strip()
-
-
-def cloudflare_api_token() -> str:
-    return os.environ.get("CLOUDFLARE_API_TOKEN", "").strip()
-
-
-def d1_ativo() -> bool:
-    return bool(cloudflare_account_id() and cloudflare_d1_database_id() and cloudflare_api_token())
+def nuvem_url() -> str:
+    """Serviço de sincronização (pasta nuvem/). GALERIA_NUVEM vazia desliga a sincronização."""
+    return os.environ.get("GALERIA_NUVEM", NUVEM_PADRAO).strip().rstrip("/")
 
 
 FUSO = ZoneInfo(os.environ.get("GALERIA_FUSO", "America/Sao_Paulo"))
