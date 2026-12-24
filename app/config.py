@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 RAIZ = Path(__file__).resolve().parent.parent
 MODELO_PADRAO = "convaiinnovations/laya-multilingual"
-NUVEM_PADRAO = "https://acervo-nuvem.PENDENTE.workers.dev"
+NUVEM_PADRAO = "https://acervo-nuvem.dl-aguiar.workers.dev"
 REVISAO_MODELO = "d271d5625fc09acfb6e28398584275fdbec9134f"
 
 

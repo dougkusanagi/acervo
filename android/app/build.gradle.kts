@@ -20,7 +20,7 @@ android {
         versionCode = 4
         versionName = "0.3.0"
         // Serviço de sincronização. -PnuvemUrl troca o endereço nos testes.
-        val nuvemUrl = providers.gradleProperty("nuvemUrl").getOrElse("https://acervo-nuvem.PENDENTE.workers.dev")
+        val nuvemUrl = providers.gradleProperty("nuvemUrl").getOrElse("https://acervo-nuvem.dl-aguiar.workers.dev")
         buildConfigField("String", "NUVEM_URL", "\"$nuvemUrl\"")
     }
 
