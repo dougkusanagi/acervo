@@ -12,6 +12,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 BANCO = RAIZ / "data" / "dev.db"
 os.environ["GALERIA_BANCO"] = str(BANCO)
+os.environ["GALERIA_SENHA"] = "dev"  # senha da conta de demonstração
 sys.path.insert(0, str(RAIZ))
 
 from app import db
@@ -191,12 +192,15 @@ def main() -> None:
         Path(str(BANCO) + sufixo).unlink(missing_ok=True)
     db.iniciar()
     with db.conectar() as con:
+        conta_id = db.garantir_conta_padrao(con)["id"]
         cats = {c["nome"]: c["id"] for c in con.execute("SELECT id, nome FROM categorias")}
         for i, (url, titulo, texto, autor, imagem, pub, cat, conf, manual, estado, aviso) in enumerate(LINKS):
             con.execute(
-                "INSERT INTO links (url, dominio, titulo, texto, autor, imagem, origem, publicado_em, criado_em,"
-                " estado, aviso, categoria_id, confianca, categoria_manual) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO links (conta_id, url, dominio, titulo, texto, autor, imagem, origem, publicado_em, criado_em,"
+                " atualizado_em, estado, aviso, categoria_id, confianca, categoria_manual)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
+                    conta_id,
                     url,
                     db.dominio(url),
                     titulo,
@@ -205,6 +209,7 @@ def main() -> None:
                     imagem,
                     "x_salvos" if "x.com" in url else "manual",
                     pub,
+                    db.agora(i * 60),
                     db.agora(i * 60),
                     estado,
                     aviso,
@@ -218,15 +223,17 @@ def main() -> None:
         for i in range(60):
             url = f"https://x.com/demo/status/{2000 + i}"
             con.execute(
-                "INSERT INTO links (url, dominio, texto, autor, origem, publicado_em, criado_em, estado, categoria_id, confianca)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO links (conta_id, url, dominio, texto, autor, origem, publicado_em, criado_em, atualizado_em,"
+                " estado, categoria_id, confianca) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
+                    conta_id,
                     url,
                     "x.com",
                     f"Post de demonstração número {i + 1}.",
                     "Demonstração (@demo)",
                     "x_salvos",
                     f"2026-06-{(i % 28) + 1:02d}T12:00:00.000Z",
+                    db.agora(3600 + i * 60),
                     db.agora(3600 + i * 60),
                     "pronto",
                     cats[nomes[i % len(nomes)]],
