@@ -1,0 +1,1 @@
+- Corrigido: sugestão de categoria, busca inteligente e leitura de imagens voltam a funcionar com o servidor no Windows.

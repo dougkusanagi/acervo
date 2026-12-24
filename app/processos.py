@@ -13,16 +13,20 @@ import logging
 import os
 import queue
 import signal
-import socket
 import subprocess
 import sys
 import threading
 import time
 import traceback
 import weakref
-from multiprocessing.connection import Connection
+from multiprocessing import Pipe
 
 from . import config
+
+if sys.platform == "win32":
+    from multiprocessing.connection import PipeConnection as Connection
+else:
+    from multiprocessing.connection import Connection
 
 log = logging.getLogger("galeria")
 
@@ -31,6 +35,28 @@ _todos: weakref.WeakSet = weakref.WeakSet()
 
 class ErroModelo(RuntimeError):
     """Falha do modelo ou do processo dele."""
+
+
+def _iniciar_processo(identificador: int, alvo: tuple[str, str]) -> subprocess.Popen:
+    """Inicia o processo do modelo, que herda só a ponta dele da conexão."""
+    caminho = os.pathsep.join(p for p in (str(config.RAIZ), os.environ.get("PYTHONPATH")) if p)
+    ambiente = os.environ | {"PYTHONPATH": caminho}
+    executavel = sys.executable
+    if sys.platform == "win32":
+        # O python.exe do ambiente virtual só abre outro processo; como o multiprocessing, chama o real direto.
+        # Assim, encerrar o processo encerra o modelo.
+        executavel = sys._base_executable
+        ambiente["__PYVENV_LAUNCHER__"] = sys.executable
+        os.set_handle_inheritable(identificador, True)
+        heranca = {"startupinfo": subprocess.STARTUPINFO(lpAttributeList={"handle_list": [identificador]})}
+    else:
+        heranca = {"pass_fds": [identificador]}
+    return subprocess.Popen(
+        [executavel, "-m", "app.processos", str(identificador), *alvo],
+        stdin=subprocess.DEVNULL,
+        env=ambiente,
+        **heranca,
+    )
 
 
 class Trabalhador:
@@ -88,16 +114,10 @@ class Trabalhador:
             if self._fechado:
                 raise ErroModelo("O servidor está sendo encerrado.")
             if self._conexao is None:
-                nosso, dele = socket.socketpair()
-                with nosso, dele:
-                    caminho = os.pathsep.join(p for p in (str(config.RAIZ), os.environ.get("PYTHONPATH")) if p)
-                    self._processo = subprocess.Popen(
-                        [sys.executable, "-m", "app.processos", str(dele.fileno()), *self._alvo],
-                        pass_fds=[dele.fileno()],
-                        stdin=subprocess.DEVNULL,
-                        env=os.environ | {"PYTHONPATH": caminho},
-                    )
-                    self._conexao = Connection(nosso.detach())
+                nossa, dele = Pipe()
+                with dele:  # fecha a nossa cópia: a queda do processo precisa encerrar a conexão
+                    self._processo = _iniciar_processo(dele.fileno(), self._alvo)
+                self._conexao = nossa
             return self._conexao
 
     def _encerrar_processo(self, fechar: bool = False) -> None:
@@ -146,10 +166,10 @@ def fechar_todos() -> None:
         t.fechar()
 
 
-def _atender(fd: int, modulo: str, funcao: str) -> None:
+def _atender(identificador: int, modulo: str, funcao: str) -> None:
     """Laço do processo do modelo."""
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # no Ctrl+C, quem encerra é o servidor
-    conexao = Connection(fd)
+    conexao = Connection(identificador)
     pedidos: queue.SimpleQueue = queue.SimpleQueue()
 
     def receber():

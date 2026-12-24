@@ -15,6 +15,18 @@ from app import config, db, main, processos
 
 
 def vivo(pid):
+    if sys.platform == "win32":  # aqui, os.kill(pid, 0) enviaria Ctrl+C
+        import ctypes
+
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.OpenProcess.restype = ctypes.c_void_p
+        processo = kernel.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+        if not processo:
+            return False
+        try:
+            return kernel.WaitForSingleObject(ctypes.c_void_p(processo), 0) != 0
+        finally:
+            kernel.CloseHandle(ctypes.c_void_p(processo))
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -77,7 +89,7 @@ def test_queda_repetida_vira_erro_e_nao_trava(criar):
 def test_queda_enquanto_ocioso_nao_aparece(criar):
     t = criar("pid")
     antigo = t.pedir()
-    os.kill(antigo, signal.SIGKILL)
+    os.kill(antigo, getattr(signal, "SIGKILL", signal.SIGTERM))
     assert t.pedir() != antigo
 
 
