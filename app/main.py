@@ -182,11 +182,15 @@ def sessao(request: Request) -> str:
 def token(request: Request) -> str:
     enviado = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
     if not enviado:
-        raise HTTPException(401, "Token inválido. Copie o token atual na página Conexões da galeria.")
+        raise HTTPException(
+            401, "A extensão não está conectada a esta conta. Abra Conexões na galeria e clique em Conectar extensão."
+        )
     with db.conectar() as con:
         conta = db.buscar_conta_por_token(con, enviado)
     if not conta or not hmac.compare_digest(enviado, conta["token"]):
-        raise HTTPException(401, "Token inválido. Copie o token atual na página Conexões da galeria.")
+        raise HTTPException(
+            401, "A extensão não está conectada a esta conta. Abra Conexões na galeria e clique em Conectar extensão."
+        )
     return conta["id"]
 
 
@@ -712,18 +716,19 @@ def conexoes(request: Request):
         conta_email=conta["email"],
         d1_ativo=config.d1_ativo(),
         ultima_sync=db.ler_config(f"sync:{conta_id}"),
+        falha_sync=_falhas_sync.get(conta_id, ""),
         base=str(request.base_url).rstrip("/"),
+        neste_computador=request.url.hostname in ("localhost", "127.0.0.1"),
         https=request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https",
     )
 
-        falha_sync=_falhas_sync.get(conta_id, ""),
 
 @app.post("/conexoes/token")
 def trocar_token(request: Request):
     conta_id = sessao(request)
     db.novo_token(conta_id)
     _sincronizar_se_ativo(conta_id)
-    avisar(request, "Novo token gerado. Atualize o token nas opções da extensão.")
+    avisar(request, "Novo token gerado. Clique em Conectar extensão para ela voltar a funcionar.")
     return RedirectResponse("/conexoes", status_code=303)
 
 
@@ -735,12 +740,12 @@ async def sincronizar_agora(request: Request):
         return RedirectResponse("/conexoes", status_code=303)
     try:
         resumo = await run_in_threadpool(d1.sincronizar_conta, conta_id)
+        _falhas_sync.pop(conta_id, None)
     except d1.ErroD1 as exc:
         avisar(request, f"Não foi possível sincronizar agora: {exc}", "erro")
         return RedirectResponse("/conexoes", status_code=303)
     avisar(
         request,
-        _falhas_sync.pop(conta_id, None)
         f"Sincronização concluída: {resumo['links_enviados']} links enviados, "
         f"{resumo['links_recebidos']} recebidos, {resumo['categorias_enviadas']} categorias enviadas e "
         f"{resumo['categorias_recebidas']} recebidas.",

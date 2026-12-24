@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Acervo",
   "description": "Salva a página aberta na sua galeria Acervo e importa os itens salvos do X.",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "permissions": [
     "storage",
     "activeTab",
@@ -29,6 +29,16 @@
     "service_worker": "fundo.js"
   },
   "content_scripts": [
+    {
+      "matches": [
+        "http://localhost/conexoes*",
+        "http://127.0.0.1/conexoes*"
+      ],
+      "js": [
+        "conectar.js"
+      ],
+      "run_at": "document_idle"
+    },
     {
       "matches": [
         "https://x.com/*"

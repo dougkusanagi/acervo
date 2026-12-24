@@ -46,7 +46,7 @@ def test_login_nao_redireciona_para_fora(anonimo):
 def test_api_exige_token(anonimo, cliente):
     assert anonimo.post("/api/links", json={"itens": [{"url": "https://a.com"}]}).status_code == 401
     r = anonimo.post("/api/links", json={"itens": []}, headers={"Authorization": "Bearer errado"})
-    assert r.status_code == 401 and "Token inválido" in r.json()["erro"]
+    assert r.status_code == 401 and "Conectar extensão" in r.json()["erro"]
     assert links() == []
 
 

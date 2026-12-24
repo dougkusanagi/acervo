@@ -29,18 +29,31 @@
 <section class="painel secao">
 <h2>Extensão do navegador</h2>
 <p class="apoio">A extensão salva a página aberta, importa os itens salvos do X e, quando você salva um post no X, oferece guardá-lo aqui também. Antes de salvar, ela mostra a categoria sugerida para você trocar. Ela funciona no Chrome, no Brave e no Edge.</p>
+{% if neste_computador %}
+<p id="ext-estado" class="aviso aviso-info" role="status">A extensão não foi encontrada neste navegador. Instale-a pelos passos abaixo. Se ela já está instalada, atualize-a na página de extensões e recarregue esta página.</p>
+<button id="ext-conectar" class="botao botao-principal" type="button" hidden>Conectar extensão</button>
+{% else %}
+<p class="aviso aviso-info">A conexão com um clique funciona quando você abre a galeria no computador em que ela está ligada. Neste endereço, use a conexão manual.</p>
+{% endif %}
+<details id="ext-instalar" class="dobra" open>
+<summary>Instalar a extensão</summary>
 <ol class="passos">
   <li>Abra <code>chrome://extensions</code> (no Brave, <code>brave://extensions</code>) e ative o <strong>Modo do desenvolvedor</strong>.</li>
   <li>Clique em <strong>Carregar sem compactação</strong> e escolha a pasta <code>extension</code> deste projeto.</li>
-  <li>Abra as opções da extensão e preencha os dois campos abaixo.</li>
+  <li>{% if neste_computador %}Recarregue esta página e clique em <strong>Conectar extensão</strong>.{% else %}Abra as opções da extensão e preencha os dois campos da conexão manual.{% endif %}</li>
 </ol>
+</details>
+<details class="dobra"{% if not neste_computador %} open{% endif %}>
+<summary>Conexão manual</summary>
+<p class="apoio">Use só se a conexão com um clique não funcionar. Copie os dois valores para as opções da extensão.</p>
 <div class="copiar"><label for="c-base">Endereço da galeria</label>
   <div><input id="c-base" readonly value="{{ base }}"><button class="botao" type="button" data-copiar="c-base">Copiar</button></div></div>
 <div class="copiar"><label for="c-token">Token</label>
   <div><input id="c-token" readonly value="{{ token }}" type="password"><button class="botao" type="button" data-mostrar="c-token" aria-pressed="false">Mostrar</button><button class="botao" type="button" data-copiar="c-token">Copiar</button></div></div>
 <form method="post" action="/conexoes/token" data-envio>
-  <button class="botao botao-perigo" type="submit" data-confirmar="Gerar um novo token? A extensão para de funcionar até você colar o novo token nas opções dela.">Gerar novo token</button>
+  <button class="botao botao-perigo" type="submit" data-confirmar="Gerar um novo token? A extensão para de funcionar em todos os seus computadores até você conectá-la de novo em cada um.">Gerar novo token</button>
 </form>
+</details>
 
 </section>
 

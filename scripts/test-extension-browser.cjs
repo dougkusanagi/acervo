@@ -9,7 +9,7 @@ const ROOT=resolve(__dirname, '..');
 const artifacts=process.env.ACERVO_SCREENSHOTS || mkdtempSync(join(tmpdir(),'acervo-capturas-'));
 const profile=mkdtempSync(join(tmpdir(),'acervo-e2e-'));
 const graph='https://x.com/i/api/graphql/test-only/Bookmarks?variables=%7B%22count%22%3A20%7D';
-const sent=[]; const requests=[]; const previas=[];
+const sent=[]; const requests=[]; const previas=[]; let tokenAtual='token-da-pagina';
 function body(id,cursor){return {data:{bookmark_timeline_v2:{timeline:{instructions:[{type:'TimelineAddEntries',entries:[
  {content:{itemContent:{tweet_results:{result:{rest_id:id,core:{user_results:{result:{legacy:{screen_name:'teste',name:'Pessoa de teste'}}}},legacy:{full_text:'Post de teste',created_at:'Wed Nov 11 10:00:00 +0000 2026'}}}}}},
  {content:{cursorType:'Bottom',value:cursor}},
@@ -18,6 +18,12 @@ const server=http.createServer((req,res)=>{let text='';req.on('data',s=>text+=s)
  res.setHeader('content-type','application/json');
  res.setHeader('Access-Control-Allow-Origin','*');res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type');res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');
  if(req.method==='OPTIONS'){res.statusCode=204;return res.end();}
+ if(req.url==='/api/ping'){res.statusCode=req.headers.authorization===`Bearer ${tokenAtual}`?200:401;return res.end('{}');}
+ if(req.url==='/conexoes'){
+  res.setHeader('content-type','text/html; charset=utf-8');
+  return res.end(`<!doctype html><html lang="pt-BR"><body><p id="ext-estado" role="status">Extensão não encontrada</p>
+   <button id="ext-conectar" hidden>Conectar extensão</button><details id="ext-instalar" open></details><input id="c-token" type="password" value="${tokenAtual}"></body></html>`);
+ }
  if(req.url==='/api/x/conhecidos')res.end(JSON.stringify({links:[]}));
  else if(req.url==='/api/previa'){
   const item=JSON.parse(text);
@@ -93,7 +99,18 @@ const server=http.createServer((req,res)=>{let text='';req.on('data',s=>text+=s)
  await context.addCookies([{name:'twid',value:'u%3D42',domain:'.x.com',path:'/',secure:true,sameSite:'None'},{name:'ct0',value:'teste-csrf',domain:'.x.com',path:'/',secure:true,sameSite:'None'}]);
  const worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
  const id=new URL(worker.url()).hostname;
- await worker.evaluate(({base})=>chrome.storage.local.set({base,token:'token-apenas-de-teste'}),{base});
+ // Conexão com um clique, a partir da página Conexões, e reconexão depois que o token muda.
+ for(const token of ['token-da-pagina','token-trocado']){
+  tokenAtual=token;
+  const conexoes=await context.newPage();await conexoes.goto(`${base}/conexoes`);
+  await conexoes.getByRole('button',{name:'Conectar extensão'}).click();
+  await conexoes.getByText('A extensão está conectada a esta galeria.').waitFor({timeout:3000});
+  assert.deepEqual(await worker.evaluate(()=>chrome.storage.local.get(['base','token'])),{base,token});
+  await conexoes.reload();
+  await conexoes.getByText('A extensão está conectada a esta galeria.').waitFor({timeout:3000});
+  assert.equal(await conexoes.getByRole('button',{name:'Conectar extensão'}).count(),0);
+  await conexoes.close();
+ }
  const post=await context.newPage();
  await post.goto('https://x.com/teste/status/300');
  await post.getByRole('button',{name:'Salvar post'}).click();

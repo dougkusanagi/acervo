@@ -280,3 +280,8 @@ def test_conexoes_mostra_falha_da_sincronizacao_ate_ela_voltar(sincronizacao):
     remoto.falhar = False
     assert cliente.post("/conexoes/sincronizar").status_code == 303
     assert "A sincronização falhou" not in cliente.get("/conexoes").text
+
+
+def test_conexao_com_um_clique_so_neste_computador(cliente):
+    assert 'id="ext-conectar"' in cliente.get("/conexoes", headers={"host": "localhost:8420"}).text
+    assert 'id="ext-conectar"' not in cliente.get("/conexoes", headers={"host": "acervo.exemplo.com"}).text

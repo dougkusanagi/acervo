@@ -1,0 +1,1 @@
+- Adicionado: botão Conectar extensão na página Conexões, sem copiar endereço nem token.

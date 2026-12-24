@@ -74,7 +74,7 @@
     const s = await sessao();
     if (!s) return { erro: 'Abra x.com/i/history em Itens salvos e recarregue a página uma vez. Depois volte à extensão.' };
     const config = await configuracao();
-    if (!config.base || !config.token) return { erro: 'Configure a conexão com a galeria nas opções da extensão.' };
+    if (!config.base || !config.token) return { erro: 'A extensão ainda não está conectada. Abra a página Conexões da galeria e clique em Conectar extensão.' };
     if (job?.aguardarAte > Date.now()) return { erro: 'O X pediu uma espera. Aguarde o horário indicado antes de retomar.' };
     if (reiniciar || !job || job.status === 'concluido') {
       job = { id: crypto.randomUUID(), conta: s.conta, base: config.base, destino: await assinatura(config.token),

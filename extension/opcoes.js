@@ -5,6 +5,7 @@ chrome.storage.local.get(['base', 'token', 'capturar']).then(({ base, token, cap
   el('capturar').checked = capturar !== false;
   el('base').value = base || '';
   el('token').value = token || '';
+  if (base) el('conexoes').href = `${base}/conexoes`;
 });
 
 el('form').addEventListener('submit', async (e) => {
@@ -16,7 +17,7 @@ el('form').addEventListener('submit', async (e) => {
   estado('Testando a conexão…');
   try {
     const r = await fetch(`${base}/api/ping`, { headers: { Authorization: `Bearer ${token}` } });
-    if (r.status === 401) estado('A galeria respondeu, mas recusou o token. Copie o token de novo na página Conexões.', true);
+    if (r.status === 401) estado('A galeria respondeu, mas recusou o token. Ele não é a sua senha: abra a página Conexões da galeria e clique em Conectar extensão.', true);
     else if (!r.ok) estado(`A galeria respondeu com erro (${r.status}). Confira o endereço.`, true);
     else {
       await chrome.storage.local.set({ base, token, capturar: el('capturar').checked });
