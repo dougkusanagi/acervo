@@ -207,12 +207,19 @@ def pagina(request: Request, nome: str, **dados) -> HTMLResponse:
     return modelos.TemplateResponse(request, nome, dados)
 
 
+def _sincronizar(conta_id: str) -> dict:
+    resumo = nuvem.sincronizar_conta(conta_id)
+    _falhas_sync.pop(conta_id, None)
+    if resumo["links_recebidos"]:
+        fundo.acordar()  # os salvos no celular chegam sem metadados ou categoria
+    return resumo
+
+
 def _sincronizar_se_ativo(conta_id: str) -> None:
     if not nuvem.sessao_de(conta_id):
         return
     try:
-        nuvem.sincronizar_conta(conta_id)
-        _falhas_sync.pop(conta_id, None)
+        _sincronizar(conta_id)
     except Exception as e:
         _falhas_sync[conta_id] = db.agora()
         if not isinstance(e, nuvem.ErroNuvem):
@@ -742,8 +749,7 @@ def trocar_token(request: Request):
 async def sincronizar_agora(request: Request):
     conta_id = sessao(request)
     try:
-        resumo = await run_in_threadpool(nuvem.sincronizar_conta, conta_id)
-        _falhas_sync.pop(conta_id, None)
+        resumo = await run_in_threadpool(_sincronizar, conta_id)
     except nuvem.ErroNuvem as exc:
         avisar(request, f"Não foi possível sincronizar agora: {exc}", "erro")
         return RedirectResponse("/conexoes", status_code=303)

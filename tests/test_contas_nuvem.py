@@ -315,3 +315,21 @@ def test_falha_aparece_em_conexoes_e_a_extensao_retoma(sincronizacao, monkeypatc
 def test_conexao_com_um_clique_so_neste_computador(cliente):
     assert 'id="ext-conectar"' in cliente.get("/conexoes", headers={"host": "localhost:8420"}).text
     assert 'id="ext-conectar"' not in cliente.get("/conexoes", headers={"host": "acervo.exemplo.com"}).text
+
+
+def test_link_recebido_acorda_a_fila_de_classificacao(anonimo, nuvem_teste, monkeypatch):
+    _esvaziar()
+    conta_id = nuvem_teste.criar_conta(EMAIL, SENHA)
+    anonimo.post("/entrar", data={"email": EMAIL, "senha": SENHA})
+    acordou = []
+    monkeypatch.setattr(main.fundo, "acordar", lambda: acordou.append(1))
+    main._sincronizar_se_ativo(conta_id)
+    assert acordou == []  # nada novo
+    nuvem_teste.sql(
+        "INSERT INTO links (conta_id, url, dominio, origem, criado_em, atualizado_em, estado)"
+        " VALUES (?, 'https://exemplo.com/celular', 'exemplo.com', 'manual', '2026-01-01T00:00:00+00:00',"
+        " '2026-01-01T00:00:00+00:00', 'novo')",
+        conta_id,
+    )
+    main._sincronizar_se_ativo(conta_id)
+    assert acordou == [1]

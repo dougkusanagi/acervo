@@ -1,0 +1,1 @@
+- Corrigido: links recebidos de outros aparelhos são classificados assim que chegam ao computador.
