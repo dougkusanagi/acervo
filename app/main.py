@@ -60,10 +60,43 @@ def _estatico(nome: str) -> str:
 modelos.env.globals["estatico"] = _estatico
 
 
+SYNC_CICLO, SYNC_CONFERIR, SYNC_AGRUPAR = 300, 10, 3  # segundos: buscar na nuvem, conferir mudanças, juntar envios
+_falhas_sync: dict[str, str] = {}  # conta -> momento da falha mais recente ainda não resolvida
+
+
+def _marca_local() -> tuple | None:
+    """Muda quando qualquer link ou categoria é criado, alterado ou removido neste aparelho.
+
+    None: algo mudou neste mesmo segundo. Como as datas não têm fração, outra mudança ainda
+    pode chegar com a mesma data, e a marca não a perceberia.
+    """
+    agora = db.agora()
+    with db.conectar() as con:
+        marca = tuple(
+            tuple(con.execute(f"SELECT COUNT(*), MAX(atualizado_em) FROM {t}").fetchone())
+            for t in ("links", "categorias")
+        )
+    return None if any(data == agora for _, data in marca) else marca
+
+
+def _esperar_mudanca(acordar: threading.Event, marca: tuple | None) -> bool:
+    """Espera até algo mudar aqui (True) ou chegar a hora de consultar a nuvem (False)."""
+    fim = time.monotonic() + SYNC_CICLO
+    while (resta := fim - time.monotonic()) > 0:
+        if acordar.wait(min(SYNC_CONFERIR, resta)):
+            return True
+        # Pega também o que não passa pela extensão: a galeria e a fila de classificação.
+        if marca is None or _marca_local() != marca:
+            return True
+    return False
+
+
 def _sincronizacao_automatica(acordar: threading.Event, parar: threading.Event):
     while not parar.is_set():
         acordar.clear()
+        marca = None
         try:
+            marca = _marca_local()  # antes de enviar: o que mudar durante o envio entra na próxima vez
             with db.conectar() as con:
                 contas = con.execute("SELECT id FROM contas").fetchall()
             for conta in contas:
@@ -75,9 +108,14 @@ def _sincronizacao_automatica(acordar: threading.Event, parar: threading.Event):
                     log.exception("Erro ao sincronizar conta. Nova tentativa em até cinco minutos.")
         except Exception:
             log.exception("Erro ao consultar contas para sincronização.")
-        if acordar.wait(300):
+        try:
+            mudou = _esperar_mudanca(acordar, marca)
+        except Exception:
+            log.exception("Erro ao conferir mudanças locais para sincronização.")
+            mudou = parar.wait(SYNC_CONFERIR)
+        if mudou:
             # Agrupa salvamentos próximos, inclusive lotes importados do X.
-            parar.wait(3)
+            parar.wait(SYNC_AGRUPAR)
 
 
 @asynccontextmanager
@@ -170,7 +208,11 @@ def _sincronizar_se_ativo(conta_id: str) -> None:
         return
     try:
         d1.sincronizar_conta(conta_id)
-    except d1.ErroD1:
+        _falhas_sync.pop(conta_id, None)
+    except Exception as e:
+        _falhas_sync[conta_id] = db.agora()
+        if not isinstance(e, d1.ErroD1):
+            raise
         log.warning("Falha ao sincronizar conta %s com Cloudflare D1", conta_id, exc_info=True)
 
 
@@ -674,6 +716,7 @@ def conexoes(request: Request):
         https=request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https",
     )
 
+        falha_sync=_falhas_sync.get(conta_id, ""),
 
 @app.post("/conexoes/token")
 def trocar_token(request: Request):
@@ -697,6 +740,7 @@ async def sincronizar_agora(request: Request):
         return RedirectResponse("/conexoes", status_code=303)
     avisar(
         request,
+        _falhas_sync.pop(conta_id, None)
         f"Sincronização concluída: {resumo['links_enviados']} links enviados, "
         f"{resumo['links_recebidos']} recebidos, {resumo['categorias_enviadas']} categorias enviadas e "
         f"{resumo['categorias_recebidas']} recebidas.",

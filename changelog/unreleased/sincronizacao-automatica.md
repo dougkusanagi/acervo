@@ -1,0 +1,1 @@
+- Alterado: toda mudança em links e categorias é sincronizada sozinha em alguns segundos, e a página Conexões avisa quando a sincronização falha.

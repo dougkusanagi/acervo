@@ -2,8 +2,10 @@
 
 import json
 import sqlite3
+import time
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from app import d1, db, main
@@ -198,3 +200,83 @@ def test_extensao_acorda_sincronizacao_apos_falha(api, monkeypatch):
         assert resposta.json()["criado"] == 1
         assert concluiu.wait(6)
         assert remoto.executar("SELECT url FROM links") == [{"url": url}]
+
+
+@pytest.fixture
+def sincronizacao(monkeypatch):
+    """Servidor com a sincronização automática ligada e o D1 simulado; `falhar` imita a falta de internet."""
+    remoto = D1EmMemoria()
+    remoto.falhar = False
+    remoto.vezes = 0
+    sincronizar = d1.sincronizar_conta
+
+    def tentar(conta_id):
+        remoto.vezes += 1
+        if remoto.falhar:
+            raise d1.ErroD1("Sem conexão")
+        return sincronizar(conta_id, remoto)
+
+    monkeypatch.setattr(main.config, "fundo_ativo", lambda: True)
+    monkeypatch.setattr(main.config, "d1_ativo", lambda: True)
+    monkeypatch.setattr(main.fundo, "iniciar", lambda: None)
+    monkeypatch.setattr(main, "SYNC_CONFERIR", 0.05)
+    monkeypatch.setattr(main, "SYNC_AGRUPAR", 0.1)
+    monkeypatch.setattr(d1, "sincronizar_conta", tentar)
+    main._falhas_sync.clear()
+    with TestClient(main.app, follow_redirects=False) as cliente:
+        cliente.post("/entrar", data={"senha": "senha-de-teste"})
+        assert _esperar(lambda: remoto.vezes)
+        yield cliente, remoto
+    main._falhas_sync.clear()
+
+
+def _esperar(condicao, prazo=8):
+    fim = time.monotonic() + prazo
+    while time.monotonic() < fim:
+        if condicao():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def test_mudancas_na_galeria_sao_enviadas_sozinhas(sincronizacao):
+    cliente, remoto = sincronizacao
+    cliente.post("/links", data={"url": "https://exemplo.com/pela-galeria"})
+    assert _esperar(lambda: remoto.executar("SELECT url FROM links"))
+
+    with db.conectar() as con:
+        link_id = con.execute("SELECT id FROM links").fetchone()["id"]
+    time.sleep(1.1)  # as datas têm precisão de segundos: a remoção precisa ser posterior ao envio
+    cliente.post(f"/links/{link_id}/excluir")
+    assert _esperar(lambda: remoto.executar("SELECT url FROM links WHERE excluido_em IS NOT NULL"))
+
+
+def test_mudanca_no_mesmo_segundo_do_envio_nao_se_perde(cliente, monkeypatch):
+    monkeypatch.setattr(db, "agora", lambda *_: "2099-01-01T00:00:00+00:00")
+    cliente.post("/links", data={"url": "https://exemplo.com/primeiro"})
+    assert main._marca_local() is None  # confere de novo, em vez de confiar na data
+    monkeypatch.setattr(db, "agora", lambda *_: "2099-01-01T00:00:01+00:00")
+    marca = main._marca_local()
+    assert marca is not None and main._marca_local() == marca
+
+
+def test_sem_mudancas_nao_consulta_a_nuvem_de_novo(sincronizacao):
+    cliente, remoto = sincronizacao
+    cliente.post("/links", data={"url": "https://exemplo.com/uma-vez"})
+    assert _esperar(lambda: remoto.executar("SELECT url FROM links"))
+    time.sleep(1.5)  # passa do segundo da mudança, em que a conferência se repete
+    vezes = remoto.vezes
+    time.sleep(1)  # várias conferências e pausas de agrupamento
+    assert remoto.vezes == vezes
+
+
+def test_conexoes_mostra_falha_da_sincronizacao_ate_ela_voltar(sincronizacao):
+    cliente, remoto = sincronizacao
+    assert "A sincronização falhou" not in cliente.get("/conexoes").text
+    remoto.falhar = True
+    cliente.post("/links", data={"url": "https://exemplo.com/sem-internet"})
+    assert _esperar(lambda: main._falhas_sync)
+    assert "A sincronização falhou" in cliente.get("/conexoes").text
+    remoto.falhar = False
+    assert cliente.post("/conexoes/sincronizar").status_code == 303
+    assert "A sincronização falhou" not in cliente.get("/conexoes").text
