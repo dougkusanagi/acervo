@@ -59,12 +59,11 @@ Python 3.12+, FastAPI, SQLite, Jinja2, JavaScript sem framework. Classificação
 
 ```sh
 git config core.hooksPath .githooks   # ativa a validação antes do push
-cp .env.example .env                  # defina GALERIA_SENHA
 uv sync
 scripts/rodar.sh
 ```
 
-Abra <http://localhost:8420> e entre com a senha do `.env`. A página **Conexões** mostra como instalar a extensão (pasta `extension/`) e importar os itens salvos do X.
+Abra <http://localhost:8420> e entre com o e-mail e a senha da sua conta; seus links chegam da nuvem. Para usar só neste computador, clique em **Criar conta**. O arquivo `.env` é opcional (modelo em `.env.example`). A página **Conexões** mostra como instalar a extensão (pasta `extension/`) e importar os itens salvos do X.
 
 Dados de demonstração, num banco separado:
 
@@ -81,7 +80,7 @@ O menu Compartilhar e a instalação como app exigem um endereço **https** que 
 
 | Variável | Obrigatória | O que faz |
 |---|---|---|
-| `GALERIA_SENHA` | não | Cria a conta padrão em banco vazio. Deixe em branco para importar uma conta do D1. |
+| `GALERIA_SENHA` | não | Cria uma conta local em banco vazio. Deixe vazia para entrar com uma conta da nuvem. |
 | `GALERIA_HOST`, `GALERIA_PORTA` | não | Endereço de escuta. Padrão `127.0.0.1:8420`. |
 | `GALERIA_HTTPS` | não | `1` quando o acesso é por https: o cookie de sessão só trafega em conexão segura. |
 | `GALERIA_BANCO` | não | Caminho do banco SQLite. Padrão `data/galeria.db`. |
@@ -92,22 +91,24 @@ O menu Compartilhar e a instalação como app exigem um endereço **https** que 
 | `GALERIA_FUSO` | não | Fuso das datas. Padrão `America/Sao_Paulo`. |
 | `GALERIA_SEM_FUNDO` | não | `1` desliga a busca de metadados e a classificação (testes e demonstração). |
 | `GALERIA_EMAIL` | não | E-mail da conta padrão criada automaticamente com `GALERIA_SENHA`. Padrão `local@acervo.local`. |
-| `CLOUDFLARE_ACCOUNT_ID` | não | ID da conta Cloudflare para sincronização com D1. |
-| `CLOUDFLARE_D1_DATABASE_ID` | não | ID do banco Cloudflare D1 (ex.: `acervo-sync`). |
-| `CLOUDFLARE_API_TOKEN` | não | Token de API da Cloudflare com permissão `D1:Edit`. |
+| `GALERIA_NUVEM` | não | Endereço do serviço de sincronização. Já vem preenchido; vazio desliga a sincronização. |
 
-Com o D1 configurado e o processamento em segundo plano ativo, o servidor sincroniza as contas ao iniciar, segundos depois de qualquer mudança em links ou categorias (na galeria, na extensão ou na classificação) e a cada cinco minutos, para receber o que mudou nos outros aparelhos. Se a conexão falhar, os dados locais ficam disponíveis para a próxima tentativa, e a página **Conexões** mostra o aviso. Em outro computador com banco vazio, configure as três variáveis `CLOUDFLARE_*`, deixe `GALERIA_SENHA` vazia antes da primeira execução e entre com e-mail e senha da conta existente. Em **Conexões**, clique em **Conectar extensão**.
+### Sincronização entre aparelhos
+
+Em cada aparelho, entre com o mesmo e-mail e senha. Não há chaves para copiar. O servidor sincroniza ao iniciar, segundos depois de qualquer mudança em links ou categorias e a cada cinco minutos, para receber o que mudou nos outros aparelhos. Se a conexão falhar, os dados locais continuam disponíveis e a página **Conexões** mostra o aviso. Uma conta criada só neste computador pode ser ligada à nuvem em **Conexões**; os links dos dois lados se juntam.
+
+Em **Conexões** também se troca o e-mail e a senha. Trocar a senha desconecta os outros aparelhos. Um aparelho 180 dias sem uso precisa entrar de novo.
 
 O botão **Conectar extensão** aparece quando a extensão está instalada e a galeria é aberta por `localhost` ou `127.0.0.1`. Ele entrega à extensão o endereço e o token da conta. Em outros endereços, use a **Conexão manual**, na mesma página.
 
-Cada conta tem seu próprio e-mail, senha, links, categorias e token de extensão (na página **Conexões**). Quando as três variáveis `CLOUDFLARE_*` estão definidas, o botão **Sincronizar agora** em **Conexões** sincroniza a conta bidirecionalmente com o Cloudflare D1, e o login em um novo dispositivo importa automaticamente a conta e seus dados do D1. Para aplicar o esquema no D1 manualmente: `bunx wrangler d1 execute acervo-sync --remote --file=db/d1_schema.sql`.
+Cada conta tem seu próprio e-mail, senha, links e categorias. O token da extensão vale só para o servidor de cada computador.
 
 ## Como testar
 
 ```sh
 scripts/validate.sh   # formato, lint e testes; o hook pre-push roda o mesmo
 uv run pytest         # testes do servidor
-bun test tests/extension # testes da extensão
+bun test tests/extension tests/nuvem # testes da extensão e do serviço na nuvem
 ```
 
 Os testes não carregam o Laya nem acessam a rede.
@@ -115,8 +116,9 @@ Os testes não carregam o Laya nem acessam a rede.
 ## Estrutura
 
 - `app/` — servidor: rotas (`main.py`), banco (`db.py`), metadados (`metadata.py`), classificação e fila (`classificador.py`), processos dos modelos (`processos.py`), páginas e arquivos estáticos.
-- `android/` — aplicativo Android nativo (Kotlin + Jetpack Compose) com dashboard, categorias, Share Intent, sincronização com Cloudflare D1 e importação automática dos itens salvos do X.
+- `android/` — aplicativo Android nativo (Kotlin + Jetpack Compose) com dashboard, categorias, Share Intent, sincronização com a nuvem e importação automática dos itens salvos do X.
 - `extension/` — extensão do navegador.
+- `nuvem/` — serviço de sincronização (Cloudflare Worker com banco D1).
 - `scripts/` — iniciar, validar e criar dados de demonstração.
 - `tests/` — testes.
 
@@ -135,7 +137,21 @@ cd android
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
-O APK é gerado em `android/app/build/outputs/apk/debug/app-debug.apk`. Para sincronizar, informe o ID da conta, o ID do banco D1 e o token da Cloudflare em **Conexões** no aparelho. O APK não inclui credenciais do `.env`. A classificação automática com o modelo Laya continua rodando no computador e sincroniza via Cloudflare D1.
+O APK é gerado em `android/app/build/outputs/apk/debug/app-debug.apk`. Para sincronizar, entre com o e-mail e a senha da conta. A classificação automática com o modelo Laya continua rodando no computador e chega ao celular pela nuvem.
+
+Para testar com outro serviço, use `-PnuvemUrl=<endereço>`.
+
+### Serviço na nuvem (`nuvem/`)
+
+Só quem mantém o Acervo precisa publicar o serviço. As contas não são abertas ao público: não há cadastro pela internet.
+
+```sh
+cd nuvem
+bunx wrangler@4 login                                        # abre o navegador
+bunx wrangler@4 d1 migrations apply acervo-sync --remote
+openssl rand -hex 32 | bunx wrangler@4 secret put SAL_SEGREDO # só na primeira vez
+bunx wrangler@4 deploy
+```
 
 ## Documentação
 

@@ -1,0 +1,1 @@
+- Alterado: entrada com e-mail e senha em qualquer aparelho, sem chaves da Cloudflare, e troca de e-mail e senha em Conexões.

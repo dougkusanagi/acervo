@@ -1,6 +1,6 @@
 # 0004 — Contas multi-usuário e sincronização com Cloudflare D1
 
-- **Status:** Aceito
+- **Status:** Aceito; o acesso direto ao D1 (decisão 2) foi substituído por 0006
 - **Data:** 2026-12-01
 
 ## Contexto

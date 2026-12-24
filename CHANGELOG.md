@@ -1,5 +1,6 @@
 # Novidades do Acervo
 
+- **2026-12-24** (`2026-12-24-2`) — Entrada com e-mail e senha em qualquer aparelho, sem chaves da Cloudflare, e troca de e-mail e senha em Conexões. [Ver detalhes](changelog/2026-12-24-2.md)
 - **2026-12-24** (`2026-12-24`, extensão 0.4.0) — Conexão da extensão com um clique, sincronização automática de tudo o que muda e modelos funcionando no Windows. [Ver detalhes](changelog/2026-12-24.md)
 - **2026-12-23** (`2026-12-23`) — Painel único por post no X, sugestões de categoria, busca combinada e menor consumo do servidor. [Ver detalhes](changelog/2026-12-23.md)
 - **2026-12-21** (`2026-12-21`) — Sincronização automática da extensão com o Cloudflare D1. [Ver detalhes](changelog/2026-12-21.md)
