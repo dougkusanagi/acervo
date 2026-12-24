@@ -6,6 +6,13 @@ import org.json.JSONObject
 class Preferencias(context: Context) {
     private val prefs = context.getSharedPreferences("acervo_prefs", Context.MODE_PRIVATE)
 
+    init {
+        // Até a versão 0.3.0 o app guardava as chaves da Cloudflare; o login na nuvem as dispensa.
+        if (prefs.contains("cf_api_token")) {
+            prefs.edit().remove("cf_account_id").remove("cf_d1_id").remove("cf_api_token").apply()
+        }
+    }
+
     var contaAtivaId: String?
         get() = prefs.getString("conta_ativa_id", null)
         set(value) = prefs.edit().putString("conta_ativa_id", value).apply()
@@ -22,20 +29,10 @@ class Preferencias(context: Context) {
         get() = prefs.getBoolean("sync_auto_x", true)
         set(value) = prefs.edit().putBoolean("sync_auto_x", value).apply()
 
-    fun lerConfigNuvem(): ConfigNuvem {
-        return ConfigNuvem(
-            accountId = prefs.getString("cf_account_id", null).orEmpty(),
-            databaseId = prefs.getString("cf_d1_id", null).orEmpty(),
-            apiToken = prefs.getString("cf_api_token", null).orEmpty(),
-        )
-    }
+    fun sessaoNuvem(contaId: String): String = prefs.getString("sessao_nuvem:$contaId", "").orEmpty()
 
-    fun salvarConfigNuvem(cfg: ConfigNuvem) {
-        prefs.edit()
-            .putString("cf_account_id", cfg.accountId.trim())
-            .putString("cf_d1_id", cfg.databaseId.trim())
-            .putString("cf_api_token", cfg.apiToken.trim())
-            .apply()
+    fun salvarSessaoNuvem(contaId: String, codigo: String) {
+        prefs.edit().putString("sessao_nuvem:$contaId", codigo).apply()
     }
 
     fun ultimaSync(contaId: String): String =

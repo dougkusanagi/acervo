@@ -53,7 +53,7 @@ object Seguranca {
         return MessageDigest.isEqual(atual.toByteArray(Charsets.UTF_8), partes[3].toByteArray(Charsets.UTF_8))
     }
 
-    private fun pbkdf2(senha: String, salt: String, iteracoes: Int): String {
+    fun pbkdf2(senha: String, salt: String, iteracoes: Int): String {
         val spec = PBEKeySpec(senha.toCharArray(), salt.toByteArray(Charsets.US_ASCII), iteracoes, 256)
         val skf = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
         return skf.generateSecret(spec).encoded.toHex()

@@ -327,7 +327,7 @@ fun TelaImportarX(
                     Text("Importação automática", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "Busca novos itens salvos no X e sincroniza com o Cloudflare D1 a cada hora quando houver rede.",
+                        "Busca novos itens salvos no X e sincroniza com a nuvem a cada hora quando houver rede.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

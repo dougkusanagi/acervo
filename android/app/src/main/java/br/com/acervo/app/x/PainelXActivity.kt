@@ -124,10 +124,9 @@ class PainelXActivity : ComponentActivity() {
                     erro = "Não foi possível salvar. Atualize as categorias e tente de novo."
                     return@launch
                 }
-                val cfg = prefs.lerConfigNuvem()
-                if (cfg.ativo) {
+                if (prefs.sessaoNuvem(conta).isNotEmpty()) {
                     CoroutineScope(Dispatchers.IO).launch {
-                        runCatching { CloudflareD1Client(cfg).sincronizarConta(conta, banco, prefs) }
+                        runCatching { NuvemClient.sincronizarConta(conta, banco, prefs) }
                     }
                 }
                 finish()

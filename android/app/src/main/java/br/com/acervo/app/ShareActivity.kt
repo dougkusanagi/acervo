@@ -55,7 +55,7 @@ import androidx.compose.ui.unit.dp
 import br.com.acervo.app.data.BancoLocal
 import br.com.acervo.app.data.BuscadorMetadados
 import br.com.acervo.app.data.Categoria
-import br.com.acervo.app.data.CloudflareD1Client
+import br.com.acervo.app.data.NuvemClient
 import br.com.acervo.app.data.MetadadosLink
 import br.com.acervo.app.data.OcrLocal
 import br.com.acervo.app.data.Preferencias
@@ -145,11 +145,10 @@ private fun PainelCompartilhamentoRapido(
     var desfeito by remember { mutableStateOf(false) }
 
     fun dispararSyncSilencioso() {
-        val cfg = prefs.lerConfigNuvem()
-        if (!cfg.ativo) return
+        if (prefs.sessaoNuvem(contaId).isEmpty()) return
         scope.launch(Dispatchers.IO) {
             try {
-                CloudflareD1Client(cfg).sincronizarConta(contaId, banco, prefs)
+                NuvemClient.sincronizarConta(contaId, banco, prefs)
             } catch (_: Exception) {
             }
         }

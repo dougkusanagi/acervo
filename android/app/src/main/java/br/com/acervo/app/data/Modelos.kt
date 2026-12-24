@@ -58,14 +58,7 @@ data class ResultadoSync(
     val linksRecebidos: Int,
 )
 
-data class ConfigNuvem(
-    val accountId: String,
-    val databaseId: String,
-    val apiToken: String,
-) {
-    val ativo: Boolean
-        get() = accountId.isNotBlank() && databaseId.isNotBlank() && apiToken.isNotBlank()
-}
+data class SessaoNuvem(val codigo: String, val contaId: String, val email: String)
 
 data class SessaoXCapturada(
     val urlTemplate: String,

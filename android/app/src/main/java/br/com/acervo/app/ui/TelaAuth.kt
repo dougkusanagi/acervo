@@ -17,7 +17,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,17 +39,11 @@ fun TelaAuth(
     estado: EstadoUi,
     onEntrar: (String, String) -> Unit,
     onCriarConta: (String, String, String) -> Unit,
-    onSalvarNuvem: (String, String, String) -> Unit,
 ) {
     var modoCriar by remember { mutableStateOf(false) }
-    var mostrarNuvem by remember { mutableStateOf(false) }
-    var email by remember { mutableStateOf("local@acervo.local") }
+    var email by remember { mutableStateOf("") }
     var senha by remember { mutableStateOf("") }
     var confirmar by remember { mutableStateOf("") }
-
-    var cfAccount by remember(estado.configNuvem) { mutableStateOf(estado.configNuvem.accountId) }
-    var cfDb by remember(estado.configNuvem) { mutableStateOf(estado.configNuvem.databaseId) }
-    var cfToken by remember(estado.configNuvem) { mutableStateOf(estado.configNuvem.apiToken) }
 
     Column(
         modifier = Modifier
@@ -73,8 +66,8 @@ fun TelaAuth(
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = if (modoCriar) "Crie sua conta para sincronizar seus links."
-            else "Entre com sua conta para sincronizar com o Cloudflare D1.",
+            text = if (modoCriar) "A conta fica só neste aparelho. Se você já usa o Acervo em outro, entre com o mesmo e-mail e senha."
+            else "Entre com o mesmo e-mail e senha dos seus outros aparelhos.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -147,63 +140,6 @@ fun TelaAuth(
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 ) {
                     Text(if (modoCriar) "Já tenho conta · Entrar" else "Criar nova conta")
-                }
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
-
-        OutlinedButton(onClick = { mostrarNuvem = !mostrarNuvem }) {
-            Text(
-                if (estado.configNuvem.ativo) "Cloudflare D1 configurado · Editar"
-                else "Configurar Cloudflare D1"
-            )
-        }
-
-        if (mostrarNuvem) {
-            Spacer(Modifier.height(12.dp))
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text("Credenciais Cloudflare D1", style = MaterialTheme.typography.titleSmall)
-                    OutlinedTextField(
-                        value = cfAccount,
-                        onValueChange = { cfAccount = it },
-                        label = { Text("Account ID") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = cfDb,
-                        onValueChange = { cfDb = it },
-                        label = { Text("D1 Database ID") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = cfToken,
-                        onValueChange = { cfToken = it },
-                        label = { Text("API Token (D1:Edit)") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Button(
-                        onClick = {
-                            onSalvarNuvem(cfAccount, cfDb, cfToken)
-                            mostrarNuvem = false
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Salvar credenciais")
-                    }
                 }
             }
         }

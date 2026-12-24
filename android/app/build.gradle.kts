@@ -19,6 +19,9 @@ android {
         targetSdk = 36
         versionCode = 4
         versionName = "0.3.0"
+        // Serviço de sincronização. -PnuvemUrl troca o endereço nos testes.
+        val nuvemUrl = providers.gradleProperty("nuvemUrl").getOrElse("https://acervo-nuvem.PENDENTE.workers.dev")
+        buildConfigField("String", "NUVEM_URL", "\"$nuvemUrl\"")
     }
 
     // Assinatura de produção: android/keystore.properties (fora do git) com storeFile,

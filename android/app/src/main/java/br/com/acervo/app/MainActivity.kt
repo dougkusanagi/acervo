@@ -107,7 +107,6 @@ class MainActivity : ComponentActivity() {
                                 estado = estado,
                                 onEntrar = vm::entrar,
                                 onCriarConta = vm::criarConta,
-                                onSalvarNuvem = vm::salvarConfigNuvem,
                             )
                         }
                     }
@@ -179,7 +178,8 @@ class MainActivity : ComponentActivity() {
                                     estado = estado,
                                     onSincronizarAgora = vm::sincronizarAgora,
                                     onLerImagens = vm::lerImagens,
-                                    onSalvarNuvem = vm::salvarConfigNuvem,
+                                    onConectarNuvem = vm::conectarNuvem,
+                                    onDesconectarNuvem = vm::desconectarNuvem,
                                     onAlterarTema = vm::alterarTema,
                                     onSair = vm::sair,
                                 )

@@ -8,11 +8,10 @@ import br.com.acervo.app.data.OcrLocal
 import br.com.acervo.app.data.BancoLocal
 import br.com.acervo.app.data.BuscadorMetadados
 import br.com.acervo.app.data.Categoria
-import br.com.acervo.app.data.CloudflareD1Client
-import br.com.acervo.app.data.ConfigNuvem
 import br.com.acervo.app.data.Conta
-import br.com.acervo.app.data.ErroD1
+import br.com.acervo.app.data.ErroNuvem
 import br.com.acervo.app.data.LinkItem
+import br.com.acervo.app.data.NuvemClient
 import br.com.acervo.app.data.Preferencias
 import br.com.acervo.app.data.ResumoDashboard
 import br.com.acervo.app.data.Seguranca
@@ -42,7 +41,7 @@ data class EstadoUi(
     val filtroSemCategoria: Boolean = false,
     val filtroRevisar: Boolean = false,
     val tema: TemaApp = TemaApp.SISTEMA,
-    val configNuvem: ConfigNuvem = ConfigNuvem("", "", ""),
+    val nuvemConectada: Boolean = false,
     val ultimaSync: String = "",
     val carregando: Boolean = false,
     val atualizando: Boolean = false,
@@ -73,13 +72,12 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
     private fun carregarInicial() {
         viewModelScope.launch(Dispatchers.IO) {
             val conta = prefs.contaAtivaId?.let { banco.buscarContaPorId(it) }
-            val cfg = prefs.lerConfigNuvem()
             val sessaoX = prefs.lerSessaoX()
             _estado.update {
                 it.copy(
                     conta = conta,
                     tema = prefs.tema,
-                    configNuvem = cfg,
+                    nuvemConectada = conta != null && prefs.sessaoNuvem(conta.id).isNotEmpty(),
                     ultimaSync = conta?.let { c -> prefs.ultimaSync(c.id) }.orEmpty(),
                     sessaoXConectada = sessaoX != null,
                     sessaoXCapturadaEm = sessaoX?.capturadoEm.orEmpty(),
@@ -128,12 +126,34 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
         _estado.update { it.copy(syncAutomaticaX = ativo) }
     }
 
-    fun salvarConfigNuvem(accountId: String, databaseId: String, apiToken: String) {
-        val cfg = ConfigNuvem(accountId.trim(), databaseId.trim(), apiToken.trim())
-        prefs.salvarConfigNuvem(cfg)
-        _estado.update {
-            it.copy(configNuvem = cfg, mensagem = "Configuração do Cloudflare D1 salva.")
+    /** Liga a conta aberta à da nuvem. Os links dos dois lados se juntam. */
+    fun conectarNuvem(email: String, senha: String) {
+        val aberta = _estado.value.conta?.id ?: return
+        viewModelScope.launch {
+            _estado.update { it.copy(carregando = true, erro = null) }
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    NuvemClient.conectar(Seguranca.normalizarEmail(email), senha, aberta, banco, prefs)
+                        ?: throw ErroNuvem("E-mail ou senha da nuvem incorretos.")
+                }
+            }
+            res.onSuccess { conta ->
+                prefs.contaAtivaId = conta.id
+                _estado.update { it.copy(conta = conta, carregando = false, nuvemConectada = true) }
+                sincronizarAgora()
+            }.onFailure { err ->
+                _estado.update { it.copy(carregando = false, erro = err.message ?: "Não foi possível conectar.") }
+            }
         }
+    }
+
+    fun desconectarNuvem() {
+        val cid = _estado.value.conta?.id ?: return
+        val sessao = prefs.sessaoNuvem(cid)
+        prefs.salvarSessaoNuvem(cid, "")
+        _estado.update { it.copy(nuvemConectada = false, mensagem = "Este aparelho não sincroniza mais. Seus links continuam aqui.") }
+        // Sem internet, a sessão vence sozinha na nuvem.
+        viewModelScope.launch(Dispatchers.IO) { runCatching { NuvemClient(sessao).sair() } }
     }
 
     fun entrar(email: String, senha: String) {
@@ -146,24 +166,18 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
             _estado.update { it.copy(carregando = true, erro = null) }
             val resultado = withContext(Dispatchers.IO) {
                 val local = banco.buscarContaPorEmail(emailNorm)
-                if (local != null) {
-                    if (Seguranca.verificarSenha(senha, local.senhaHash)) {
-                        Result.success(local)
-                    } else {
-                        Result.failure(IllegalArgumentException("E-mail ou senha incorretos."))
-                    }
+                    ?.takeIf { Seguranca.verificarSenha(senha, it.senhaHash) }
+                if (local != null && prefs.sessaoNuvem(local.id).isNotEmpty()) {
+                    Result.success(local)
                 } else {
-                    val cfg = prefs.lerConfigNuvem()
-                    if (!cfg.ativo) {
-                        Result.failure(IllegalArgumentException("Conta não encontrada neste aparelho e Cloudflare D1 não configurado."))
-                    } else {
-                        try {
-                            val importada = CloudflareD1Client(cfg).importarContaRemota(emailNorm, senha, banco, prefs)
-                            if (importada != null) Result.success(importada)
-                            else Result.failure(IllegalArgumentException("E-mail ou senha incorretos."))
-                        } catch (e: ErroD1) {
-                            Result.failure(e)
-                        }
+                    try {
+                        val daNuvem = NuvemClient.conectar(emailNorm, senha, null, banco, prefs)
+                        if (daNuvem != null) runCatching { NuvemClient.sincronizarConta(daNuvem.id, banco, prefs) }
+                        (daNuvem ?: local)?.let { Result.success(it) }
+                            ?: Result.failure(IllegalArgumentException("E-mail ou senha incorretos."))
+                    } catch (e: ErroNuvem) {
+                        // Com a conta já neste aparelho, a senha local basta: funciona sem internet.
+                        if (local != null) Result.success(local) else Result.failure(e)
                     }
                 }
             }
@@ -175,6 +189,7 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
                         conta = conta,
                         carregando = false,
                         ultimaSync = prefs.ultimaSync(conta.id),
+                        nuvemConectada = prefs.sessaoNuvem(conta.id).isNotEmpty(),
                         mensagem = "Bem-vindo de volta!",
                     )
                 }
@@ -203,24 +218,7 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
                 if (banco.buscarContaPorEmail(emailNorm) != null) {
                     return@withContext Result.failure<Conta>(IllegalArgumentException("Já existe uma conta com este e-mail."))
                 }
-                val cfg = prefs.lerConfigNuvem()
-                if (cfg.ativo) {
-                    try {
-                        if (CloudflareD1Client(cfg).buscarContaPorEmail(emailNorm) != null) {
-                            return@withContext Result.failure<Conta>(
-                                IllegalArgumentException("Já existe uma conta com este e-mail na nuvem. Use Entrar para sincronizar.")
-                            )
-                        }
-                    } catch (_: ErroD1) {
-                    }
-                }
                 val nova = banco.criarConta(emailNorm, senha)
-                if (cfg.ativo) {
-                    try {
-                        CloudflareD1Client(cfg).sincronizarConta(nova.id, banco, prefs)
-                    } catch (_: ErroD1) {
-                    }
-                }
                 Result.success(nova)
             }
             res.onSuccess { conta ->
@@ -231,7 +229,8 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
                         conta = conta,
                         carregando = false,
                         ultimaSync = prefs.ultimaSync(conta.id),
-                        mensagem = "Conta criada com sucesso.",
+                        nuvemConectada = prefs.sessaoNuvem(conta.id).isNotEmpty(),
+                        mensagem = "Conta criada neste aparelho.",
                     )
                 }
                 withContext(Dispatchers.IO) { recarregarDados(conta.id) }
@@ -432,7 +431,7 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
     /**
      * Atualização unificada (Pull-to-Refresh ou botão Sincronizar na Galeria):
      * 1) Se o X estiver conectado, importa novos itens salvos;
-     * 2) Se o Cloudflare D1 estiver configurado, sincroniza bidirecionalmente.
+     * 2) Se o aparelho estiver conectado à nuvem, sincroniza bidirecionalmente.
      */
     fun atualizarTudo() {
         val cid = _estado.value.conta?.id ?: return
@@ -451,18 +450,17 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
 
-                val cfg = prefs.lerConfigNuvem()
-                if (cfg.ativo) {
+                if (prefs.sessaoNuvem(cid).isNotEmpty()) {
                     try {
-                        val r = CloudflareD1Client(cfg).sincronizarConta(cid, banco, prefs)
+                        val r = NuvemClient.sincronizarConta(cid, banco, prefs)
                         if (r.linksEnviados > 0 || r.linksRecebidos > 0) {
                             partes.add("${r.linksEnviados} enviados, ${r.linksRecebidos} recebidos")
                         }
-                    } catch (e: ErroD1) {
-                        erroEncontrado = e.message ?: "Falha ao sincronizar com D1."
+                    } catch (e: ErroNuvem) {
+                        erroEncontrado = e.message ?: "Falha ao sincronizar."
                     }
                 } else if (prefs.lerSessaoX() == null) {
-                    erroEncontrado = "Configure o Cloudflare D1 ou conecte sua sessão do X."
+                    erroEncontrado = "Conecte este aparelho à nuvem ou à sua sessão do X."
                 }
                 recarregarDados(cid)
             }
@@ -473,6 +471,7 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
                     carregando = false,
                     ultimaSync = prefs.ultimaSync(cid),
                     ultimoResumoX = prefs.ultimoResumoX(),
+                    nuvemConectada = prefs.sessaoNuvem(cid).isNotEmpty(),
                     erro = erroEncontrado,
                     mensagem = if (erroEncontrado == null) {
                         if (partes.isEmpty()) "Tudo atualizado." else "Atualizado: ${partes.joinToString(" · ")}."
@@ -484,19 +483,14 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
 
     fun sincronizarAgora() {
         val cid = _estado.value.conta?.id ?: return
-        val cfg = prefs.lerConfigNuvem()
-        if (!cfg.ativo) {
-            _estado.update { it.copy(erro = "Configure Account ID, Database ID e API Token do Cloudflare D1.") }
-            return
-        }
         viewModelScope.launch {
             _estado.update { it.copy(carregando = true, erro = null) }
             val res = withContext(Dispatchers.IO) {
                 try {
-                    val r = CloudflareD1Client(cfg).sincronizarConta(cid, banco, prefs)
+                    val r = NuvemClient.sincronizarConta(cid, banco, prefs)
                     recarregarDados(cid)
                     Result.success(r)
-                } catch (e: ErroD1) {
+                } catch (e: ErroNuvem) {
                     Result.failure(e)
                 }
             }
@@ -509,7 +503,13 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
             }.onFailure { err ->
-                _estado.update { it.copy(carregando = false, erro = err.message ?: "Falha ao sincronizar.") }
+                _estado.update {
+                    it.copy(
+                        carregando = false,
+                        nuvemConectada = prefs.sessaoNuvem(cid).isNotEmpty(),
+                        erro = err.message ?: "Falha ao sincronizar.",
+                    )
+                }
             }
         }
     }
@@ -522,13 +522,13 @@ class AcervoViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun sincronizarSilenciosoInterno(cid: String) {
-        val cfg = prefs.lerConfigNuvem()
-        if (!cfg.ativo) return
+        if (prefs.sessaoNuvem(cid).isEmpty()) return
         try {
-            val r = CloudflareD1Client(cfg).sincronizarConta(cid, banco, prefs)
+            val r = NuvemClient.sincronizarConta(cid, banco, prefs)
             recarregarDados(cid)
             _estado.update { it.copy(ultimaSync = r.sincronizadoEm) }
         } catch (_: Exception) {
+            _estado.update { it.copy(nuvemConectada = prefs.sessaoNuvem(cid).isNotEmpty()) }
         }
     }
 

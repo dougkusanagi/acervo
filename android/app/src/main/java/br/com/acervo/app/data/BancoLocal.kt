@@ -165,6 +165,44 @@ class BancoLocal(context: Context) : SQLiteOpenHelper(context, "acervo.db", null
         writableDatabase.update("contas", cv, "id = ?", arrayOf(conta.id))
     }
 
+    fun atualizarEmail(contaId: String, email: String) {
+        val dono = buscarContaPorEmail(email)
+        if (dono != null) return // já é o e-mail desta conta, ou é de outra conta deste aparelho
+        writableDatabase.update("contas", ContentValues().apply { put("email", email) }, "id = ?", arrayOf(contaId))
+    }
+
+    /**
+     * Acha ou cria a conta local da conta da nuvem. Uma conta que só existia aqui assume o id da
+     * nuvem, e os links dos dois lados se juntam na sincronização.
+     */
+    fun ligarConta(id: String, email: String, senha: String, contaAberta: String?): Conta {
+        val hash = Seguranca.hashSenha(senha)
+        val local = buscarContaPorId(id) ?: contaAberta?.let { buscarContaPorId(it) } ?: buscarContaPorEmail(email)
+            ?: return criarConta(email, senhaHash = hash, contaId = id, comCategoriasPadrao = false)
+        val db = writableDatabase
+        val temLinks = db.rawQuery("SELECT 1 FROM links WHERE conta_id = ? LIMIT 1", arrayOf(local.id)).use { it.moveToFirst() }
+        if (local.id != id && local.id != contaAberta && temLinks && !Seguranca.verificarSenha(senha, local.senhaHash)) {
+            throw ErroNuvem("Já existe neste aparelho uma conta com este e-mail e outra senha. Entre nela e ligue-a em Conexões.")
+        }
+        val dono = buscarContaPorEmail(email)
+        if (dono != null && dono.id != local.id) throw ErroNuvem("Já existe neste aparelho outra conta com o e-mail da conta da nuvem.")
+        db.beginTransaction()
+        try {
+            if (local.id != id) {
+                db.execSQL("PRAGMA defer_foreign_keys = ON")
+                db.execSQL("UPDATE contas SET id = ? WHERE id = ?", arrayOf(id, local.id))
+                db.execSQL("UPDATE categorias SET conta_id = ? WHERE conta_id = ?", arrayOf(id, local.id))
+                db.execSQL("UPDATE links SET conta_id = ? WHERE conta_id = ?", arrayOf(id, local.id))
+                if (!temLinks) db.execSQL("DELETE FROM categorias WHERE conta_id = ?", arrayOf(id))
+            }
+            db.execSQL("UPDATE contas SET email = ?, senha_hash = ? WHERE id = ?", arrayOf(email, hash, id))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return local.copy(id = id, email = email, senhaHash = hash)
+    }
+
     // ---------- Categorias ----------
 
     fun listarCategorias(contaId: String, incluirExcluidas: Boolean = false): List<Categoria> {

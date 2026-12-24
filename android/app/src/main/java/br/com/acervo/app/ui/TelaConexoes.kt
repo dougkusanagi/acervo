@@ -1,6 +1,5 @@
 package br.com.acervo.app.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -21,7 +21,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,25 +29,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import br.com.acervo.app.BuildConfig
 import br.com.acervo.app.R
 import br.com.acervo.app.data.TemaApp
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 
 @Composable
 fun TelaConexoes(
     estado: EstadoUi,
     onLerImagens: () -> Unit,
     onSincronizarAgora: () -> Unit,
-    onSalvarNuvem: (String, String, String) -> Unit,
+    onConectarNuvem: (String, String) -> Unit,
+    onDesconectarNuvem: () -> Unit,
     onAlterarTema: (TemaApp) -> Unit,
     onSair: () -> Unit,
 ) {
-    var accountId by remember(estado.configNuvem) { mutableStateOf(estado.configNuvem.accountId) }
-    var databaseId by remember(estado.configNuvem) { mutableStateOf(estado.configNuvem.databaseId) }
-    var apiToken by remember(estado.configNuvem) { mutableStateOf(estado.configNuvem.apiToken) }
-    var mostrarCredenciais by remember(estado.configNuvem.ativo) { mutableStateOf(!estado.configNuvem.ativo) }
+    var email by remember(estado.conta?.email) { mutableStateOf(estado.conta?.email.orEmpty()) }
+    var senha by remember(estado.nuvemConectada) { mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -69,73 +72,55 @@ fun TelaConexoes(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Sincronização Cloudflare D1", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            text = estado.conta?.email.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (estado.configNuvem.ativo) {
-                        TextButton(onClick = { mostrarCredenciais = !mostrarCredenciais }) {
-                            Text(if (mostrarCredenciais) "Ocultar" else "Editar")
-                        }
-                    }
-                }
+                Text("Sincronização entre aparelhos", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = if (estado.nuvemConectada) "Conectado como ${estado.conta?.email.orEmpty()}"
+                    else "Este aparelho não está conectado à nuvem. Entre com o e-mail e a senha dos seus outros aparelhos. Os links daqui e de lá se juntam.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 if (estado.ultimaSync.isNotBlank()) {
                     Text(
-                        text = "Última sincronização: ${estado.ultimaSync}",
+                        text = "Última sincronização: ${dataLegivel(estado.ultimaSync)}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Button(
-                    onClick = onSincronizarAgora,
-                    enabled = !estado.carregando && estado.configNuvem.ativo,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Sincronizar agora")
-                }
-
-                AnimatedVisibility(visible = mostrarCredenciais) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
-                            value = accountId,
-                            onValueChange = { accountId = it },
-                            label = { Text("Cloudflare Account ID") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedTextField(
-                            value = databaseId,
-                            onValueChange = { databaseId = it },
-                            label = { Text("Cloudflare D1 Database ID") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedTextField(
-                            value = apiToken,
-                            onValueChange = { apiToken = it },
-                            label = { Text("Cloudflare API Token (D1:Edit)") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedButton(
-                            onClick = {
-                                onSalvarNuvem(accountId, databaseId, apiToken)
-                                mostrarCredenciais = false
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Salvar credenciais D1")
-                        }
+                if (estado.nuvemConectada) {
+                    Button(
+                        onClick = onSincronizarAgora,
+                        enabled = !estado.carregando,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Sincronizar agora")
+                    }
+                    OutlinedButton(onClick = onDesconectarNuvem, modifier = Modifier.fillMaxWidth()) {
+                        Text("Desconectar este aparelho")
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        label = { Text("E-mail") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = senha,
+                        onValueChange = { senha = it },
+                        label = { Text("Senha") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(
+                        onClick = { onConectarNuvem(email, senha) },
+                        enabled = !estado.carregando && email.isNotBlank() && senha.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(if (estado.carregando) "Conectando…" else "Conectar à nuvem")
                     }
                 }
             }
@@ -193,7 +178,7 @@ fun TelaConexoes(
                     }
                 }
                 Text(
-                    "Sincronização de links e categorias com o Cloudflare D1. A classificação completa com o modelo Laya ocorre no Acervo para computador.",
+                    "Seus links e categorias são sincronizados entre os seus aparelhos. A classificação completa com o modelo Laya ocorre no Acervo para computador.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -207,4 +192,10 @@ fun TelaConexoes(
             Text("Sair da conta")
         }
     }
+}
+
+private fun dataLegivel(iso: String): String = try {
+    DateTimeFormatter.ofPattern("dd/MM/yyyy 'às' HH:mm").withZone(ZoneId.systemDefault()).format(Instant.parse(iso))
+} catch (_: DateTimeParseException) {
+    iso
 }

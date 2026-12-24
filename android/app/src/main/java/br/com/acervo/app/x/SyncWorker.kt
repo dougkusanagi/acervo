@@ -9,7 +9,8 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import br.com.acervo.app.data.BancoLocal
-import br.com.acervo.app.data.CloudflareD1Client
+import br.com.acervo.app.data.ErroNuvem
+import br.com.acervo.app.data.NuvemClient
 import br.com.acervo.app.data.Preferencias
 import java.util.concurrent.TimeUnit
 
@@ -27,11 +28,12 @@ class SyncWorker(
             ImportadorX.importar(contaId, banco, prefs, maxPaginas = 3)
         }
 
-        val cfg = prefs.lerConfigNuvem()
-        if (cfg.ativo) {
+        if (prefs.sessaoNuvem(contaId).isNotEmpty()) {
             try {
-                CloudflareD1Client(cfg).sincronizarConta(contaId, banco, prefs)
-            } catch (_: Exception) {
+                NuvemClient.sincronizarConta(contaId, banco, prefs)
+            } catch (e: Exception) {
+                // Sessão encerrada: repetir não resolve; Conexões pede para entrar de novo.
+                if (e is ErroNuvem && e.codigo == "sessao") return Result.success()
                 return Result.retry()
             }
         }
