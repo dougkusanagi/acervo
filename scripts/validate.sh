@@ -34,6 +34,7 @@ run_check formato uv run ruff format --check .
 run_check lint uv run ruff check .
 run_check testes uv run pytest -q
 run_check extensao bun test tests/extension
+run_check nuvem bun test tests/nuvem
 
 if [[ "${#pids[@]}" == 0 ]]; then
     echo 'Nenhuma validação configurada em scripts/validate.sh.' >&2
