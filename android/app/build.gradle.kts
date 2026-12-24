@@ -17,8 +17,8 @@ android {
         applicationId = "br.com.acervo.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.3.0"
+        versionCode = 5
+        versionName = "0.4.0"
         // Serviço de sincronização. -PnuvemUrl troca o endereço nos testes.
         val nuvemUrl = providers.gradleProperty("nuvemUrl").getOrElse("https://acervo-nuvem.dl-aguiar.workers.dev")
         buildConfigField("String", "NUVEM_URL", "\"$nuvemUrl\"")
