@@ -9,6 +9,7 @@ Galeria pessoal para guardar links e posts do X, organizados por assunto por um 
 - Importar os itens salvos do X em `https://x.com/i/history` com a extensão do navegador, usando a sua sessão.
 - Salvar a página aberta pela extensão.
 - Ao salvar um post no X (botão de itens salvos), a extensão oferece guardá-lo também na galeria. Ela mostra as três categorias mais prováveis: clique em uma para salvar nela. A primeira é salva sozinha em 8 segundos se você não mexer. Dá para desligar nas opções.
+- Ao desfavoritar no X, a extensão cancela o salvamento pendente. Se o post já estiver na galeria, você pode mantê-lo, mudar a categoria ou removê-lo também do Acervo. Sem resposta em 8 segundos, o post fica na galeria. A remoção é sincronizada com os outros dispositivos quando este aparelho está conectado à nuvem.
 - Receber links do menu Compartilhar do celular, com a galeria instalada como app (exige https).
 - Categorizar cada link com o modelo aberto [Laya Multilingual](https://huggingface.co/convaiinnovations/laya-multilingual).
 - Criar, editar e remover categorias (até 20) e reclassificar os links.
@@ -31,7 +32,7 @@ uv run --env-file .env python -m app.semantica
 
 O comando baixa o MiniLM multilíngue quantizado e indexa os links ativos. As consultas rodam na CPU, sem enviar textos ao provedor do modelo. A busca reaproveita os vetores no SQLite e atualiza os itens novos ou alterados na próxima pesquisa. Sem o modelo, a galeria avisa e usa a busca por palavras.
 
-Na web, o modelo lê os primeiros 128 tokens do conjunto de título, texto, autor e início do texto da imagem. O fim de posts longos e o restante do texto da imagem ainda são achados pelas palavras. No Android, a ordem é título, OCR, texto, autor e domínio, e trechos no fim podem ficar de fora. O índice e o texto extraído das imagens ficam em cada dispositivo, fora da sincronização D1.
+Na web, o modelo lê os primeiros 128 tokens do conjunto de título, texto, autor e início do texto da imagem. O fim de posts longos e o restante do texto da imagem ainda são achados pelas palavras. No Android, a ordem é título, OCR, texto, autor e domínio, e trechos no fim podem ficar de fora. O índice e o texto extraído das imagens ficam em cada dispositivo, fora da sincronização.
 
 Para processar as imagens antigas no computador, use `uv run --env-file .env python -m app.reprocessar_ocr` depois de preparar o modelo. O comando baixa imagens de links ativos ainda sem OCR, preserva as categorias e atualiza o índice. Uma nova execução tenta novamente as imagens que ficaram sem texto.
 

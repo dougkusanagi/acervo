@@ -481,3 +481,28 @@ def test_salvar_de_novo_na_extensao(anonimo, api):
     assert previa()["categoria_id"] is None
     (link,) = links()
     assert link["texto"] == "Original" and link["categoria_manual"] == 1
+
+
+def test_desfavoritar_so_remove_post_confirmado_da_propria_conta(anonimo, api):
+    post = {"url": "https://x.com/teste/status/123"}
+    with db.conectar() as con:
+        propria = db.garantir_conta_padrao(con)
+        outra = db.criar_conta(con, "outra@example.org", "teste")
+        for conta in (propria, outra):
+            db.salvar_link(con, post, "extensao", restaurar=True, conta_id=conta["id"])
+    for rota in ("/api/x/consultar", "/api/x/remover"):
+        assert anonimo.post(rota, json=post).status_code == 401
+        assert anonimo.post(rota, headers=api, json={"url": "https://example.org/"}).status_code == 400
+    assert anonimo.post("/api/x/consultar", headers=api, json=post).json() == {"existente": True, "categoria": None}
+    with db.conectar() as con:
+        con.execute(
+            "UPDATE links SET categoria_id = (SELECT id FROM categorias WHERE conta_id = ? AND nome = 'Design')"
+            " WHERE conta_id = ?",
+            (propria["id"], propria["id"]),
+        )
+    assert anonimo.post("/api/x/consultar", headers=api, json=post).json()["categoria"] == "Design"
+    assert anonimo.post("/api/x/remover", headers=api, json=post).json() == {"removido": True}
+    assert anonimo.post("/api/x/remover", headers=api, json=post).json() == {"removido": False}
+    assert anonimo.post("/api/x/consultar", headers=api, json=post).json() == {"existente": False, "categoria": None}
+    assert [l["conta_id"] for l in links("excluido_em IS NULL")] == [outra["id"]]
+    assert len(links("excluido_em IS NOT NULL")) == 1

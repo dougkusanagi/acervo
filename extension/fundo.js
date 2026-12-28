@@ -82,6 +82,7 @@ chrome.runtime.onMessage.addListener((msg, remetente, responder) => {
     return true;
   }
   if (msg?.tipo === 'enviar') chamar('/api/links', { itens: msg.itens, origem: msg.origem }).then(responder);
+  else if (msg?.tipo === 'consultar' || msg?.tipo === 'remover') chamar('/api/x/' + msg.tipo, { url: msg.url }).then(responder);
   else if (msg?.tipo === 'conhecidos') chamar('/api/x/conhecidos', {}).then(responder);
   else if (msg?.tipo === 'previa') chamar('/api/previa', msg.item).then(responder); // lê e sugere categoria, sem salvar
   else return false;

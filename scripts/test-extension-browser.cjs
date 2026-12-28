@@ -25,6 +25,7 @@ const server=http.createServer((req,res)=>{let text='';req.on('data',s=>text+=s)
    <button id="ext-conectar" hidden>Conectar extensão</button><details id="ext-instalar" open></details><input id="c-token" type="password" value="${tokenAtual}"></body></html>`);
  }
  if(req.url==='/api/x/conhecidos')res.end(JSON.stringify({links:[]}));
+ else if(req.url==='/api/x/consultar')res.end(JSON.stringify({existente:true,categoria:'IA'}));
  else if(req.url==='/api/previa'){
   const item=JSON.parse(text);
   assert.ok(item.url==='https://x.com/teste/status/300'||item.url==='https://x.com/teste/status/301'||item.url==='https://x.com/teste/status/302'||item.url==='https://x.com/outra/status/303',item.url);
@@ -121,6 +122,12 @@ const server=http.createServer((req,res)=>{let text='';req.on('data',s=>text+=s)
  await novo.goto('https://x.com/teste/status/301');
  await novo.getByRole('button',{name:'Salvar post'}).click();
  await novo.getByRole('combobox',{name:'Categoria'}).waitFor({timeout:3000});
+ await novo.getByRole('button',{name:'Não salvar'}).click();
+ // O X real mantém data-engagement-action="bookmark" e só alterna aria-pressed, depois do clique.
+ await novo.evaluate(()=>{const b=document.querySelector('[data-engagement-action] button');b.setAttribute('aria-pressed','true');b.addEventListener('click',()=>b.setAttribute('aria-pressed',String(b.getAttribute('aria-pressed')!=='true')));});
+ await novo.getByRole('button',{name:'Salvar post'}).click();
+ await novo.getByRole('button',{name:'Remover do Acervo'}).waitFor({timeout:3000});
+ await novo.getByRole('button',{name:'Salvar post'}).click();
  await novo.getByRole('button',{name:'Não salvar'}).click();
  await novo.close();
  const focal=await context.newPage();

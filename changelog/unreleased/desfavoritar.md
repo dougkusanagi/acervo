@@ -1,0 +1,2 @@
+- Adicionado: ao desfavoritar no X, você pode mudar a categoria do post ou removê-lo do Acervo. Sem resposta, o post permanece na galeria como está.
+- Alterado: a caixa que aparece no X ganhou novo visual, com resumo do post, ícones, tema claro ou escuro igual ao do X e uma barra com o tempo restante.

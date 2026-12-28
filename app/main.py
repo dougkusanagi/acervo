@@ -869,6 +869,42 @@ def api_x_conhecidos(request: Request):
     )
 
 
+def url_post_x(corpo: dict) -> str:
+    url = corpo.get("url")
+    if not isinstance(url, str) or not re.fullmatch(r"https://x\.com/[A-Za-z0-9_]+/status/[0-9]+", url):
+        raise HTTPException(400, "Endereço de post inválido.")
+    return url
+
+
+@app.post("/api/x/consultar")
+def api_consultar_x(request: Request, corpo: dict):
+    conta_id = token(request)
+    url = url_post_x(corpo)
+    with db.conectar() as con:
+        ativo = con.execute(
+            "SELECT c.nome FROM links l LEFT JOIN categorias c ON c.id = l.categoria_id AND c.excluido_em IS NULL "
+            "WHERE l.conta_id = ? AND l.url = ? AND l.excluido_em IS NULL",
+            (conta_id, url),
+        ).fetchone()
+    return JSONResponse({"existente": bool(ativo), "categoria": ativo["nome"] if ativo else None}, headers=CORS)
+
+
+@app.post("/api/x/remover")
+def api_remover_x(request: Request, corpo: dict):
+    conta_id = token(request)
+    url = url_post_x(corpo)
+    with db.conectar() as con:
+        agora = db.agora()
+        mudou = con.execute(
+            "UPDATE links SET excluido_em = ?, atualizado_em = ? "
+            "WHERE conta_id = ? AND url = ? AND excluido_em IS NULL",
+            (agora, agora, conta_id, url),
+        ).rowcount
+    if mudou:
+        _acordar_sincronizacao(request)
+    return JSONResponse({"removido": bool(mudou)}, headers=CORS)
+
+
 @app.post("/api/previa")
 async def api_previa(request: Request):
     conta_id = token(request)
